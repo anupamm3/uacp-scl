@@ -38,5 +38,5 @@ jobs:
       - name: Mypy
         run: mypy src/uacp/
 
-      - name: Pytest
-        run: pytest --tb=short
+      - name: Pytest with Coverage
+        run: pytest -m "not live" --cov=src/uacp/scl --cov=src/uacp/protocol --cov-fail-under=85 --tb=short

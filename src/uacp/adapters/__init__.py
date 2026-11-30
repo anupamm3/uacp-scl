@@ -24,6 +24,7 @@ from uacp.adapters.enforcer import (
     invoke_with_repair,
 )
 from uacp.adapters.fake_adapter import FakeAdapter
+from uacp.adapters.ollama_adapter import OllamaAdapter
 from uacp.adapters.openai_compat_adapter import OpenAICompatAdapter
 from uacp.adapters.registry import (
     LimitConfig,
@@ -52,6 +53,7 @@ __all__ = [
     "Message",
     "ModelAliasConfig",
     "ModelRefusal",
+    "OllamaAdapter",
     "OpenAICompatAdapter",
     "OutputViolation",
     "ProviderError",

@@ -130,9 +130,7 @@ class OpenAICompatAdapter(Adapter):
     def client(self) -> openai.AsyncOpenAI:
         """Lazily initialize and return the official AsyncOpenAI client."""
         if self._client is None:
-            key = self._api_key or (
-                os.environ.get(self.api_key_env) if self.api_key_env else None
-            )
+            key = self._api_key or (os.environ.get(self.api_key_env) if self.api_key_env else None)
             # Some local endpoints (like local Ollama) might not require an API key
             if not key and self.base_url and "localhost" in self.base_url:
                 key = "ollama-local"
@@ -261,8 +259,12 @@ class OpenAICompatAdapter(Adapter):
         if request.system:
             openai_messages.append({"role": "system", "content": request.system})
         for msg in request.messages:
-            role_val = msg.get("role") if isinstance(msg, dict) else msg.role
-            content_val = msg.get("content") if isinstance(msg, dict) else msg.content
+            if isinstance(msg, dict):
+                role_val = msg.get("role")
+                content_val = msg.get("content")
+            else:
+                role_val = msg.role
+                content_val = msg.content
             openai_messages.append({"role": str(role_val), "content": str(content_val)})
 
         if not openai_messages:

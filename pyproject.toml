@@ -78,6 +78,7 @@ known-first-party = ["uacp"]
 # ── Mypy ──────────────────────────────────────────────────────────
 [tool.mypy]
 python_version = "3.11"
+mypy_path = "src"
 warn_return_any = true
 warn_unused_configs = true
 disallow_untyped_defs = false
@@ -95,9 +96,10 @@ disallow_untyped_defs = false
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 asyncio_mode = "auto"
-addopts = "-ra -q --strict-markers"
+addopts = "-ra -q --strict-markers -m 'not live'"
 markers = [
     "slow: marks tests as slow (deselect with '-m \"not slow\"')",
     "integration: marks integration tests requiring live services",
     "e2e: marks end-to-end tests",
+    "live: marks tests that require live external API calls",
 ]
