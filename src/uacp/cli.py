@@ -530,6 +530,110 @@ def run_loop_demo_cmd(
         raise typer.Exit(code=exit_code)
 
 
+@run_app.command("divide-task")
+def run_divide_task_cmd(
+    task: Annotated[
+        str,
+        typer.Option(
+            "--task",
+            "-t",
+            help="High-level complex task description to decompose and execute",
+        ),
+    ] = "Perform comprehensive financial fraud audit and automated remediation",
+    alpha: Annotated[
+        str,
+        typer.Option("--alpha", help="Model alias for Alpha (planning & high-reasoning agent)"),
+    ] = "alpha_default",
+    beta: Annotated[
+        str,
+        typer.Option("--beta", help="Model alias for Beta (execution & fast agent)"),
+    ] = "beta_default",
+    backend: Annotated[
+        str,
+        typer.Option("--backend", help="Whiteboard backend: 'inmem' or 'sqlite'"),
+    ] = "inmem",
+    db_path: Annotated[
+        str,
+        typer.Option("--db-path", help="Path to SQLite whiteboard database"),
+    ] = "uacp_whiteboard.db",
+    offline: Annotated[
+        bool,
+        typer.Option(
+            "--offline",
+            help="Run offline using deterministic mock adapters (no API keys or network)",
+        ),
+    ] = False,
+    record: Annotated[
+        Path | None,
+        typer.Option("--record", help="Record live API requests/responses to JSON file"),
+    ] = None,
+    replay: Annotated[
+        Path | None,
+        typer.Option("--replay", help="Replay recorded LLM responses from JSON file"),
+    ] = None,
+    yes: Annotated[
+        bool,
+        typer.Option("--yes", "-y", help="Automatically confirm quota warning for live runs"),
+    ] = False,
+) -> None:
+    """Decompose a complex task, negotiate complexity assignments, execute subtasks, and merge."""
+    load_env()
+    from rich.table import Table
+
+    from uacp.runner.task_division_runner import run_task_division_pipeline
+
+    exit_code, summary, plan = asyncio.run(
+        run_task_division_pipeline(
+            task_description=task,
+            alpha_alias=alpha,
+            beta_alias=beta,
+            backend_type=backend,
+            db_path=db_path,
+            offline=offline,
+            replay_file=replay,
+            record_file=record,
+            yes=yes,
+            console=console,
+        )
+    )
+
+    if plan:
+        table = Table(
+            title="Decomposed Subtasks & Complexity Routing", header_style="bold magenta"
+        )
+        table.add_column("Subtask ID", style="bold cyan")
+        table.add_column("Title", style="white")
+        table.add_column("Score", justify="right")
+        table.add_column("Tier", style="yellow")
+        table.add_column("Assigned Agent", style="green")
+        table.add_column("Dependencies", style="dim")
+
+        for st in plan.subtasks:
+            deps_str = ", ".join(st.depends_on) if st.depends_on else "-"
+            table.add_row(
+                st.id,
+                st.title,
+                str(st.complexity_score),
+                st.complexity_tier.upper(),
+                st.proposed_assignee,
+                deps_str,
+            )
+        console.print(table)
+
+    if summary:
+        console.print("\n[bold cyan]Task Division Performance Summary[/bold cyan]")
+        console.print(f"  • Total Subtasks: {summary.total_subtasks}")
+        console.print(f"  • Subtasks per Agent: {summary.subtasks_per_agent}")
+        console.print(f"  • Avg Complexity per Agent: {summary.avg_complexity_per_agent}")
+        console.print(f"  • Negotiation Rounds: {summary.negotiation_rounds}")
+        console.print(f"  • Total UACP Hops: {summary.total_hops}")
+        console.print(f"  • Completion Rate: {summary.completion_rate * 100:.1f}%")
+        console.print(f"  • Wall Time: {summary.wall_time_seconds:.2f}s")
+
+    if exit_code != 0:
+        raise typer.Exit(code=exit_code)
+
+
 @uacp_app.command("serve")
 def serve_cmd(
     host: Annotated[str, typer.Option("--host", help="Host interface to bind")] = "127.0.0.1",

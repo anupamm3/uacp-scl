@@ -19,6 +19,11 @@ from uacp.runner.recorder import (
     ReplayAdapter,
     compute_request_hash,
 )
+from uacp.runner.task_division_runner import (
+    SingleAgentBaselineResult,
+    run_single_agent_baseline,
+    run_task_division_pipeline,
+)
 from uacp.runner.trace import RunnerTracer, TracingRouter, TracingWhiteboardBackend
 from uacp.runner.validation_challenge import run_validation_challenge
 
@@ -28,6 +33,7 @@ __all__ = [
     "RecordingAdapter",
     "ReplayAdapter",
     "RunnerTracer",
+    "SingleAgentBaselineResult",
     "TracingRouter",
     "TracingWhiteboardBackend",
     "ValidationMetrics",
@@ -37,6 +43,8 @@ __all__ = [
     "compute_request_hash",
     "render_metrics_table",
     "run_loop_demo",
+    "run_single_agent_baseline",
+    "run_task_division_pipeline",
     "run_validation_challenge",
     "save_metrics_json",
     "validate_final_report_schema",
