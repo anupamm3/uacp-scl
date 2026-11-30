@@ -30,6 +30,8 @@ import tempfile
 import time
 from typing import Any
 
+from uacp.observability.tracing import span
+
 # Allowlisted standard modules permitted for remediation logic
 ALLOWED_MODULES: frozenset[str] = frozenset(
     {
@@ -392,117 +394,135 @@ def run_in_sandbox(
     # 1. Run static AST security check first
     static_check(code)
 
-    # 2. Setup temporary directory as execution jail
-    temp_dir = tempfile.mkdtemp(prefix="uacp_sandbox_")
-    start_time = time.perf_counter()
-
-    try:
-        mitigator_path = os.path.join(temp_dir, "mitigator.py")
-        input_path = os.path.join(temp_dir, "input.json")
-        runner_path = os.path.join(temp_dir, "runner.py")
-        output_path = os.path.join(temp_dir, "output.json")
-
-        with open(mitigator_path, "w", encoding="utf-8") as f:
-            f.write(code)
-
-        with open(input_path, "w", encoding="utf-8") as f:
-            json.dump(ledger, f)
-
-        with open(runner_path, "w", encoding="utf-8") as f:
-            f.write(_RUNNER_TEMPLATE)
-
-        # Build clean environment with zero secrets
-        env = _build_clean_env()
-
-        # POSIX resource limits (CPU time and memory)
-        preexec_fn = None
-        if sys.platform != "win32":
-
-            def _apply_posix_limits() -> None:
-                try:
-                    import resource
-
-                    cpu_limit = max(1, int(timeout_s) + 2)
-                    resource.setrlimit(resource.RLIMIT_CPU, (cpu_limit, cpu_limit + 1))
-                    # Memory limit: 512 MB
-                    mem_bytes = 512 * 1024 * 1024
-                    resource.setrlimit(resource.RLIMIT_AS, (mem_bytes, mem_bytes))
-                except (ImportError, AttributeError, ValueError, OSError):
-                    pass
-
-            preexec_fn = _apply_posix_limits
-
-        # Launch Python in isolated mode (-I)
-        proc = subprocess.Popen(
-            [sys.executable, "-I", "runner.py"],
-            cwd=temp_dir,
-            env=env,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            preexec_fn=preexec_fn,
-        )
+    with span("sandbox.run", code_len=len(code), ledger_len=len(ledger)) as s:
+        # 2. Setup temporary directory as execution jail
+        temp_dir = tempfile.mkdtemp(prefix="uacp_sandbox_")
+        start_time = time.perf_counter()
 
         try:
-            stdout_bytes, stderr_bytes = proc.communicate(timeout=timeout_s)
-        except subprocess.TimeoutExpired as exc:
-            proc.kill()
-            proc.communicate()
+            mitigator_path = os.path.join(temp_dir, "mitigator.py")
+            input_path = os.path.join(temp_dir, "input.json")
+            runner_path = os.path.join(temp_dir, "runner.py")
+            output_path = os.path.join(temp_dir, "output.json")
+
+            with open(mitigator_path, "w", encoding="utf-8") as f:
+                f.write(code)
+
+            with open(input_path, "w", encoding="utf-8") as f:
+                json.dump(ledger, f)
+
+            with open(runner_path, "w", encoding="utf-8") as f:
+                f.write(_RUNNER_TEMPLATE)
+
+            # Build clean environment with zero secrets
+            env = _build_clean_env()
+
+            # POSIX resource limits (CPU time and memory)
+            preexec_fn = None
+            if sys.platform != "win32":
+
+                def _apply_posix_limits() -> None:
+                    try:
+                        import resource
+
+                        cpu_limit = max(1, int(timeout_s) + 2)
+                        resource.setrlimit(resource.RLIMIT_CPU, (cpu_limit, cpu_limit + 1))
+                        # Memory limit: 512 MB
+                        mem_bytes = 512 * 1024 * 1024
+                        resource.setrlimit(resource.RLIMIT_AS, (mem_bytes, mem_bytes))
+                    except (ImportError, AttributeError, ValueError, OSError):
+                        pass
+
+                preexec_fn = _apply_posix_limits
+
+            # Launch Python in isolated mode (-I)
+            proc = subprocess.Popen(
+                [sys.executable, "-I", "runner.py"],
+                cwd=temp_dir,
+                env=env,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                preexec_fn=preexec_fn,
+            )
+
+            try:
+                stdout_bytes, stderr_bytes = proc.communicate(timeout=timeout_s)
+            except subprocess.TimeoutExpired as exc:
+                proc.kill()
+                proc.communicate()
+                duration = time.perf_counter() - start_time
+                s.attributes.update({"exit_code": -1, "duration_s": duration, "status": "timeout"})
+                raise SandboxTimeoutError(
+                    f"Sandbox execution timed out after {timeout_s:.1f}s."
+                ) from exc
+
             duration = time.perf_counter() - start_time
-            raise SandboxTimeoutError(
-                f"Sandbox execution timed out after {timeout_s:.1f}s."
-            ) from exc
 
-        duration = time.perf_counter() - start_time
+            # Check output limits
+            if len(stdout_bytes) > max_stdout_bytes or len(stderr_bytes) > max_stdout_bytes:
+                s.attributes.update(
+                    {
+                        "exit_code": proc.returncode,
+                        "duration_s": duration,
+                        "status": "output_limit_exceeded",
+                    }
+                )
+                raise SandboxOutputLimitError(
+                    f"Sandbox output exceeded limit of {max_stdout_bytes} bytes "
+                    f"(stdout={len(stdout_bytes)}, stderr={len(stderr_bytes)})."
+                )
 
-        # Check output limits
-        if len(stdout_bytes) > max_stdout_bytes or len(stderr_bytes) > max_stdout_bytes:
-            raise SandboxOutputLimitError(
-                f"Sandbox output exceeded limit of {max_stdout_bytes} bytes "
-                f"(stdout={len(stdout_bytes)}, stderr={len(stderr_bytes)})."
-            )
+            stdout_text = stdout_bytes.decode("utf-8", errors="replace")
+            stderr_text = stderr_bytes.decode("utf-8", errors="replace")
+            combined_stdout = stdout_text + ("\n" + stderr_text if stderr_text else "")
 
-        stdout_text = stdout_bytes.decode("utf-8", errors="replace")
-        stderr_text = stderr_bytes.decode("utf-8", errors="replace")
-        combined_stdout = stdout_text + ("\n" + stderr_text if stderr_text else "")
+            if proc.returncode != 0:
+                s.attributes.update(
+                    {
+                        "exit_code": proc.returncode,
+                        "duration_s": duration,
+                        "status": "error",
+                    }
+                )
+                return SandboxResult(
+                    corrected_ledger=[],
+                    change_log=[],
+                    stdout=combined_stdout.strip(),
+                    exit_code=proc.returncode,
+                    duration=duration,
+                    status="error",
+                    error=stderr_text.strip() or f"Process exited with code {proc.returncode}",
+                )
 
-        if proc.returncode != 0:
+            # Read back outputs
+            if not os.path.isfile(output_path):
+                s.attributes.update({"exit_code": 1, "duration_s": duration, "status": "error"})
+                return SandboxResult(
+                    corrected_ledger=[],
+                    change_log=[],
+                    stdout=combined_stdout.strip(),
+                    exit_code=1,
+                    duration=duration,
+                    status="error",
+                    error="Runner did not produce output.json",
+                )
+
+            with open(output_path, encoding="utf-8") as f:
+                data = json.load(f)
+
+            corrected_ledger = data.get("corrected", [])
+            change_log = data.get("change_log", [])
+
+            s.attributes.update({"exit_code": 0, "duration_s": duration, "status": "success"})
             return SandboxResult(
-                corrected_ledger=[],
-                change_log=[],
+                corrected_ledger=corrected_ledger,
+                change_log=change_log,
                 stdout=combined_stdout.strip(),
-                exit_code=proc.returncode,
+                exit_code=0,
                 duration=duration,
-                status="error",
-                error=stderr_text.strip() or f"Process exited with code {proc.returncode}",
+                status="success",
+                error=None,
             )
 
-        # Read back outputs
-        if not os.path.isfile(output_path):
-            return SandboxResult(
-                corrected_ledger=[],
-                change_log=[],
-                stdout=combined_stdout.strip(),
-                exit_code=1,
-                duration=duration,
-                status="error",
-                error="Runner did not produce output.json",
-            )
-
-        with open(output_path, encoding="utf-8") as f:
-            data = json.load(f)
-
-        corrected_ledger = data.get("corrected", [])
-        change_log = data.get("change_log", [])
-
-        return SandboxResult(
-            corrected_ledger=corrected_ledger,
-            change_log=change_log,
-            stdout=combined_stdout.strip(),
-            exit_code=0,
-            duration=duration,
-            status="success",
-            error=None,
-        )
-
-    finally:
-        shutil.rmtree(temp_dir, ignore_errors=True)
+        finally:
+            shutil.rmtree(temp_dir, ignore_errors=True)

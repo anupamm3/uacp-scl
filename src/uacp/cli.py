@@ -647,3 +647,109 @@ def agent_run_cmd(
     )
 
 
+@uacp_app.command("trace")
+def uacp_trace(
+    session_id: Annotated[
+        str,
+        typer.Argument(help="Session ID to inspect for execution spans and quota usage"),
+    ] = "",
+    backend: Annotated[
+        str,
+        typer.Option("--backend", "-b", help="Whiteboard backend: 'sqlite' or 'inmem'"),
+    ] = "sqlite",
+    db_path: Annotated[
+        str,
+        typer.Option("--db-path", help="Path to SQLite whiteboard database"),
+    ] = "uacp_whiteboard.db",
+    jsonl: Annotated[
+        str | None,
+        typer.Option("--jsonl", "-j", help="Path to JSONL file containing trace spans"),
+    ] = None,
+) -> None:
+    """Inspect and render nested execution spans and quota utilization for a session."""
+    from uacp.memory.whiteboard.base import WhiteboardBackend
+    from uacp.memory.whiteboard.inmem_backend import InMemoryWhiteboardBackend
+    from uacp.memory.whiteboard.sqlite_backend import SqliteWhiteboardBackend
+    from uacp.observability.quota import QuotaReporter
+    from uacp.observability.tracing import (
+        Span,
+        build_span_hierarchy,
+        load_spans_from_jsonl,
+        load_spans_from_whiteboard_events,
+    )
+
+    spans: list[Span] = []
+    events: list[Any] = []
+
+    if jsonl:
+        spans = load_spans_from_jsonl(jsonl)
+    else:
+        if not session_id:
+            console.print(
+                "[bold red]Error: session_id is required when --jsonl is not provided.[/bold red]"
+            )
+            raise typer.Exit(code=1)
+
+        wb: WhiteboardBackend
+        if backend.strip().lower() == "inmem":
+            wb = InMemoryWhiteboardBackend()
+        else:
+            wb = SqliteWhiteboardBackend(db_path)
+
+        try:
+            events = asyncio.run(wb.events(session_id))
+            spans = load_spans_from_whiteboard_events(events)
+        except Exception as exc:
+            console.print(f"[bold red]Failed to retrieve session events: {exc}[/bold red]")
+            raise typer.Exit(code=1) from exc
+
+    if not spans:
+        target_name = session_id or jsonl
+        console.print(f"[yellow]No trace spans found for session '{target_name}'.[/yellow]")
+    else:
+        display_title = f"Trace Session: {session_id or jsonl}"
+        tree = Tree(f"[bold blue]{display_title}[/bold blue]")
+        roots = build_span_hierarchy(spans)
+
+        def _add_nodes(parent_tree: Tree, nodes: list[dict[str, Any]]) -> None:
+            for node in nodes:
+                s: Span = node["span"]
+                icon = "[green]✓[/green]" if s.status == "ok" else "[red]✗[/red]"
+                dur = f"({s.duration_ms:.2f}ms)" if s.duration_ms is not None else ""
+                attrs = [f"{k}={v}" for k, v in list(s.attributes.items())[:3]]
+                attr_text = f" [dim][{', '.join(attrs)}][/dim]" if attrs else ""
+                err_text = f" [bold red]({s.error})[/bold red]" if s.error else ""
+                label = f"{icon} [bold]{s.name}[/bold] {dur}{attr_text}{err_text}"
+                child_tree = parent_tree.add(label)
+                _add_nodes(child_tree, node["children"])
+
+        _add_nodes(tree, roots)
+        console.print(tree)
+
+    # Quota report
+    reporter = QuotaReporter()
+    if events:
+        reporter.extract_from_events(events)
+    for s in spans:
+        if s.name == "adapter.invoke":
+            alias = s.attributes.get("alias") or s.attributes.get("provider") or "alpha_default"
+            in_tok = int(s.attributes.get("input_tokens", 0))
+            out_tok = int(s.attributes.get("output_tokens", 0))
+            reporter.record_usage(alias, input_tokens=in_tok, output_tokens=out_tok, requests=1)
+
+    all_reports = reporter.get_all_reports()
+    active_reports = [r for r in all_reports if r.requests_used > 0]
+    if active_reports:
+        console.print("\n[bold cyan]API Quota Utilization[/bold cyan]")
+        for r in active_reports:
+            warn_str = (
+                f" [bold yellow]⚠️  {', '.join(r.warnings)}[/bold yellow]" if r.is_warning else ""
+            )
+            pct_info = f"(RPM: {r.rpm_percent}%, TPM: {r.tpm_percent}%, Daily: {r.daily_percent}%)"
+            console.print(
+                f"  • [bold]{r.alias}[/bold] ({r.provider}): "
+                f"{r.requests_used} reqs, {r.tokens_used} tokens {pct_info}{warn_str}"
+            )
+
+
+

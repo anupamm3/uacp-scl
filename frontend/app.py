@@ -32,9 +32,12 @@ if str(root_dir) not in sys.path:
     sys.path.insert(0, str(root_dir))
 
 from frontend.helpers import (
+    calculate_trace_summary,
     compile_for_providers,
     detect_environment_mode,
     format_metrics_summary,
+    format_quota_progress,
+    format_spans_for_tree,
     format_trace_timeline,
     format_whiteboard_state,
     parse_and_validate_scl,
@@ -81,7 +84,7 @@ else:
 st.sidebar.title("🤖 UACP-SCL")
 page = st.sidebar.radio(
     "Navigation",
-    ["SCL Playground", "Agent Pipeline", "About"],
+    ["SCL Playground", "Agent Pipeline", "Trace", "About"],
 )
 
 st.sidebar.markdown("---")
@@ -454,7 +457,123 @@ elif page == "Agent Pipeline":
             st.write("Metrics not yet calculated.")
 
 
-# ── Page 3: About ────────────────────────────────────────────────────────────
+# ── Page 3: Trace & Observability ───────────────────────────────────────────
+
+elif page == "Trace":
+    st.title("🔍 Execution Traces & Quotas")
+    st.caption("Inspect distributed execution spans, hierarchy, secret scrubbing, and quotas.")
+
+    from uacp.memory.whiteboard.sqlite_backend import SqliteWhiteboardBackend
+    from uacp.observability.quota import QuotaReporter
+    from uacp.observability.tracing import (
+        Span,
+        load_spans_from_jsonl,
+        load_spans_from_whiteboard_events,
+    )
+
+    source_mode = st.radio(
+        "Source Mode", ["SQLite Whiteboard", "Upload JSONL File"], horizontal=True
+    )
+
+    spans: list[Span] = []
+    events: list[Any] = []
+
+    if source_mode == "SQLite Whiteboard":
+        col_db, col_sess = st.columns([1, 1])
+        with col_db:
+            db_path_input = st.text_input("Database Path", value="uacp_whiteboard.db")
+        with col_sess:
+            sess_id_input = st.text_input("Session ID", value="challenge-session")
+
+        if st.button("Load Traces from Whiteboard", type="primary"):
+            if not Path(db_path_input).is_file():
+                st.warning(f"Database file not found at: {db_path_input}")
+            else:
+                try:
+                    wb = SqliteWhiteboardBackend(db_path_input)
+                    events = run_coro_sync(wb.events, sess_id_input)
+                    spans = load_spans_from_whiteboard_events(events)
+                    if not spans:
+                        st.info(f"No trace spans found for session '{sess_id_input}'.")
+                except Exception as exc:
+                    st.error(f"Error loading events: {exc}")
+    else:
+        uploaded_file = st.file_uploader(
+            "Upload spans JSONL file", type=["jsonl", "txt", "json"]
+        )
+        if uploaded_file is not None:
+            try:
+                with tempfile.NamedTemporaryFile(delete=False, suffix=".jsonl") as temp_file:
+                    temp_file.write(uploaded_file.getvalue())
+                    temp_path = Path(temp_file.name)
+                spans = load_spans_from_jsonl(temp_path)
+                temp_path.unlink(missing_ok=True)
+                if not spans:
+                    st.info("No valid spans found in uploaded file.")
+            except Exception as exc:
+                st.error(f"Error reading file: {exc}")
+
+    if spans:
+        st.subheader("Trace Summary")
+        summary = calculate_trace_summary(spans)
+        c1, c2, c3, c4 = st.columns(4)
+        c1.metric("Total Spans", summary["total_spans"])
+        c2.metric("Successful Spans", summary["ok_count"])
+        c3.metric("Errors", summary["error_count"])
+        c4.metric("Total Duration", f"{summary['total_duration_ms']} ms")
+
+        st.subheader("Execution Span Hierarchy")
+        tree_nodes = format_spans_for_tree(spans)
+
+        def _render_tree_node(node: dict[str, Any], depth: int = 0) -> None:
+            icon = node["status_icon"]
+            dur = f"({node['duration_ms']:.2f} ms)" if node.get("duration_ms") is not None else ""
+            err_badge = f" :red-background[Error: {node['error']}]" if node.get("error") else ""
+            with st.expander(f"{node['name']} {dur} {icon}", expanded=(depth == 0)):
+                parent_str = node["parent_id"] or "None"
+                st.markdown(f"**Span ID:** `{node['span_id']}` | **Parent ID:** `{parent_str}`")
+                if err_badge:
+                    st.markdown(f"**Error Details:** {node.get('error')}")
+                if node.get("attributes"):
+                    st.json(node["attributes"])
+                for child in node.get("children", []):
+                    _render_tree_node(child, depth + 1)
+
+        for root_node in tree_nodes:
+            _render_tree_node(root_node, depth=0)
+
+    # Provider Quota Usage
+    st.subheader("LLM Provider Quota Utilization")
+    reporter = QuotaReporter()
+    if events:
+        reporter.extract_from_events(events)
+    for s in spans:
+        if s.name == "adapter.invoke":
+            alias = s.attributes.get("alias") or s.attributes.get("provider") or "alpha_default"
+            in_tok = int(s.attributes.get("input_tokens", 0))
+            out_tok = int(s.attributes.get("output_tokens", 0))
+            reporter.record_usage(alias, input_tokens=in_tok, output_tokens=out_tok, requests=1)
+
+    all_reports = reporter.get_all_reports()
+    quota_data = format_quota_progress(all_reports)
+
+    if quota_data:
+        for q in quota_data:
+            with st.container():
+                st.markdown(f"#### `{q['alias']}` ({q['provider']}) — {q['status_badge']}")
+                c_req, c_tok = st.columns(2)
+                with c_req:
+                    st.write(f"**Requests:** {q['requests_used']}")
+                    st.progress(q["rpm_percent"] / 100.0, text=f"RPM Usage: {q['rpm_percent']}%")
+                with c_tok:
+                    st.write(f"**Tokens:** {q['tokens_used']}")
+                    st.progress(q["tpm_percent"] / 100.0, text=f"TPM Usage: {q['tpm_percent']}%")
+                if q["warnings"]:
+                    for w in q["warnings"]:
+                        st.warning(f"⚠️ {w}")
+
+
+# ── Page 4: About ────────────────────────────────────────────────────────────
 
 elif page == "About":
     st.title("About UACP-SCL")

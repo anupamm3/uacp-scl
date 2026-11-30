@@ -204,6 +204,18 @@ class TracingWhiteboardBackend(WhiteboardBackend):
     async def drift_report(self, session_id: str) -> DriftReport:
         return await self.inner.drift_report(session_id)
 
+    async def add_observer(self, session_id: str, agent_id: str) -> None:
+        await self.inner.add_observer(session_id, agent_id)
+
+    async def is_observer(self, session_id: str, agent_id: str) -> bool:
+        return await self.inner.is_observer(session_id, agent_id)
+
+    async def get_observers(self, session_id: str) -> set[str]:
+        return await self.inner.get_observers(session_id)
+
+    async def get_latest_hash(self, session_id: str) -> str:
+        return await self.inner.get_latest_hash(session_id)
+
 
 class TracingRouter(Router):
     """Router subclass that synchronizes hops and reports delivery events to RunnerTracer."""

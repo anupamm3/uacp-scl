@@ -21,6 +21,7 @@ from uacp.memory.whiteboard.base import (
     VerificationReport,
     WhiteboardBackend,
 )
+from uacp.observability.tracing import span
 
 T = TypeVar("T", bound=BaseModel)
 
@@ -94,13 +95,16 @@ class WhiteboardClient:
         expected_version: int | None = None,
     ) -> int:
         """Write raw JSON-serializable value to key."""
-        return await self.backend.put(
-            session_id=self.session_id,
-            key=key,
-            value=value,
-            author=self.author,
-            expected_version=expected_version,
-        )
+        with span("whiteboard.write", key=key, author=self.author) as s:
+            ver = await self.backend.put(
+                session_id=self.session_id,
+                key=key,
+                value=value,
+                author=self.author,
+                expected_version=expected_version,
+            )
+            s.set_attribute("version", ver)
+            return ver
 
     async def get(self, key: str) -> Any:
         """Retrieve raw value stored under key."""

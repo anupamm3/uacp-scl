@@ -256,3 +256,116 @@ def format_metrics_summary(metrics: Any) -> dict[str, Any]:
         "passed_schema": raw.get("passed_schema", False),
         "final_report_status": raw.get("final_report_status", "unknown"),
     }
+
+
+def format_spans_for_tree(spans: list[Any]) -> list[dict[str, Any]]:
+    """Format spans into a nested tree structure suitable for UI presentation.
+
+    Accepts list of Span objects or dicts.
+    """
+    from uacp.observability.tracing import Span, build_span_hierarchy
+
+    span_objs: list[Span] = []
+    for item in spans:
+        if isinstance(item, Span):
+            span_objs.append(item)
+        elif isinstance(item, dict):
+            try:
+                span_objs.append(Span.model_validate(item))
+            except Exception:
+                continue
+
+    roots = build_span_hierarchy(span_objs)
+
+    def _transform(node: dict[str, Any]) -> dict[str, Any]:
+        s: Span = node["span"]
+        children = [_transform(c) for c in node["children"]]
+        dur_str = f"{s.duration_ms:.2f} ms" if s.duration_ms is not None else "pending"
+        status_icon = "🟢" if s.status == "ok" else "🔴"
+        title = f"{status_icon} {s.name} ({dur_str})"
+        return {
+            "span_id": s.span_id,
+            "parent_id": s.parent_id,
+            "name": s.name,
+            "status": s.status,
+            "status_icon": status_icon,
+            "duration_ms": s.duration_ms,
+            "title": title,
+            "error": s.error,
+            "attributes": s.attributes,
+            "children": children,
+        }
+
+    return [_transform(r) for r in roots]
+
+
+def calculate_trace_summary(spans: list[Any]) -> dict[str, Any]:
+    """Calculate summary statistics across a set of spans."""
+    from uacp.observability.tracing import Span
+
+    span_objs: list[Span] = []
+    for item in spans:
+        if isinstance(item, Span):
+            span_objs.append(item)
+        elif isinstance(item, dict):
+            try:
+                span_objs.append(Span.model_validate(item))
+            except Exception:
+                continue
+
+    total_spans = len(span_objs)
+    error_count = sum(1 for s in span_objs if s.status == "error")
+    ok_count = sum(1 for s in span_objs if s.status == "ok")
+
+    by_name: dict[str, int] = {}
+    total_dur_ms = 0.0
+    for s in span_objs:
+        by_name[s.name] = by_name.get(s.name, 0) + 1
+        if s.duration_ms is not None:
+            total_dur_ms += s.duration_ms
+
+    return {
+        "total_spans": total_spans,
+        "error_count": error_count,
+        "ok_count": ok_count,
+        "total_duration_ms": round(total_dur_ms, 2),
+        "spans_by_name": by_name,
+    }
+
+
+def format_quota_progress(reports: list[Any]) -> list[dict[str, Any]]:
+    """Format QuotaReports for progress bar display in Streamlit."""
+    formatted: list[dict[str, Any]] = []
+    for rep in reports:
+        if hasattr(rep, "model_dump"):
+            d = rep.model_dump()
+        elif isinstance(rep, dict):
+            d = dict(rep)
+        else:
+            continue
+
+        alias = d.get("alias", "unknown")
+        provider = d.get("provider", "unknown")
+        rpm_pct = float(d.get("rpm_percent", 0.0))
+        tpm_pct = float(d.get("tpm_percent", 0.0))
+        daily_pct = float(d.get("daily_percent", 0.0))
+        is_warn = bool(d.get("is_warning", False))
+        warnings = list(d.get("warnings", []))
+
+        formatted.append(
+            {
+                "alias": alias,
+                "provider": provider,
+                "requests_used": d.get("requests_used", 0),
+                "tokens_used": d.get("tokens_used", 0),
+                "rpm_percent": min(100.0, rpm_pct),
+                "tpm_percent": min(100.0, tpm_pct),
+                "daily_percent": min(100.0, daily_pct),
+                "is_warning": is_warn,
+                "warnings": warnings,
+                "status_badge": "⚠️ Warning" if is_warn else "✅ Healthy",
+            }
+        )
+
+    return formatted
+

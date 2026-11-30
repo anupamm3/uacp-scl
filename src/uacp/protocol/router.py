@@ -6,6 +6,7 @@ import contextlib
 from typing import Any
 
 from uacp.memory.whiteboard.base import WhiteboardBackend
+from uacp.observability.tracing import span
 from uacp.protocol.capabilities import CapabilityRegistry
 from uacp.protocol.circuit_breaker import CircuitBreaker
 from uacp.protocol.jsonrpc import (
@@ -225,12 +226,21 @@ class Router:
             return err_response
 
         # 7. Deliver message through transport
-        req = JSONRPCRequest(
-            id=rpc_id,
-            method=f"uacp.{uacp_msg.intent.value}",
-            params=uacp_msg,
-        )
-        response = await self.transport.deliver(req)
+        async with span(
+            "router.send",
+            sender=uacp_msg.sender.agent_id,
+            recipient=uacp_msg.recipient.agent_id,
+            intent=uacp_msg.intent.value,
+            hop=uacp_msg.circuit_breaker.current_hop,
+        ) as s:
+            req = JSONRPCRequest(
+                id=rpc_id,
+                method=f"uacp.{uacp_msg.intent.value}",
+                params=uacp_msg,
+            )
+            response = await self.transport.deliver(req)
+            if response.error:
+                s.set_attribute("error", response.error.message)
 
         # 8. Record and return the response
         await self._record_response(resolved_session_id, uacp_msg, response)

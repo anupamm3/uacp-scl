@@ -9,6 +9,7 @@ from jsonschema import Draft7Validator  # type: ignore[import-untyped]
 
 from uacp.adapters.base import Adapter, LLMResult
 from uacp.adapters.schema_tools import extract_json
+from uacp.observability.tracing import span
 from uacp.scl.ast import Output
 
 
@@ -138,7 +139,15 @@ async def invoke_with_repair(
     repairs_attempted = 0
 
     while True:
-        result = await adapter.invoke(request)
+        async with span("adapter.invoke", attempt=repairs_attempted) as s:
+            result = await adapter.invoke(request)
+            if hasattr(result, "usage") and result.usage:
+                s.set_attribute("input_tokens", getattr(result.usage, "input_tokens", 0))
+                s.set_attribute("output_tokens", getattr(result.usage, "output_tokens", 0))
+                s.set_attribute("total_tokens", getattr(result.usage, "total_tokens", 0))
+            if hasattr(result, "model_id"):
+                s.set_attribute("model", result.model_id)
+
         raw_content = getattr(result, "content", None)
         raw_text: str = raw_content if isinstance(raw_content, str) else str(result)
 
@@ -149,4 +158,9 @@ async def invoke_with_repair(
                 raise violation
 
             repairs_attempted += 1
-            _append_repair_messages(request, raw_text, violation.errors)
+            with span(
+                "enforcer.repair",
+                attempt=repairs_attempted,
+                errors=violation.errors,
+            ):
+                _append_repair_messages(request, raw_text, violation.errors)
