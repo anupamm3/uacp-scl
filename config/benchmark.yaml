@@ -1,0 +1,55 @@
+# ── UACP-SCL Benchmark Configuration ─────────────────────────────────────────
+# Dataset presets sized to fit free-tier rate and token limits (Gemini + Groq).
+# Model IDs and API keys are never configured here; see config/models.yaml / .env.
+# ─────────────────────────────────────────────────────────────────────────────
+
+task_description: >-
+  Perform a comprehensive forensic financial audit of the transaction ledger,
+  identify all anomalies (rounding drift, duplicate IDs, sign flips, missing counterparts),
+  and generate verified Python remediation code to resolve them.
+
+models:
+  alpha_alias: "alpha_default"
+  beta_alias: "beta_default"
+  planner_alias: "beta_default"
+  # null => dynamically select the alias with highest complexity_level in CapabilityRegistry
+  single_alias: null
+
+# Reference pay-as-you-go pricing (USD per 1M tokens) used strictly to estimate
+# equivalent compute cost across architectures; all actual benchmark runs use free-tier APIs.
+reference_pricing_per_1m_usd:
+  "gemini-3.8-flash":
+    input: 0.75
+    output: 3.75
+  "openai/gpt-oss-120b":
+    input: 0.33
+    output: 0.71
+  "openai/gpt-oss-20b":
+    input: 0.17
+    output: 0.36
+  default:
+    input: 0.0
+    output: 0.0
+
+defaults:
+  repeats: 3
+  base_seed: 42
+  alpha_chunk_size: 20
+  alpha_max_llm_calls: 10
+  max_hops: 10
+  sandbox_timeout_s: 10.0
+  chars_per_token: 4
+
+sizes:
+  small:
+    batches: 1
+    entries_per_batch: 12
+    description: "Small ledger (1 batch, 12 entries; 4 seeded anomalies)"
+  medium:
+    batches: 2
+    entries_per_batch: 16
+    description: "Medium ledger (2 batches, 32 entries; 4 seeded anomalies)"
+  large:
+    batches: 3
+    entries_per_batch: 20
+    description: "Large ledger (3 batches, 60 entries; 4 seeded anomalies)"

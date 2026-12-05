@@ -34,7 +34,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-gemini = ["google-genai"]
+gemini = ["google-genai", "aiohttp>=3.10.11"]
 openai-compat = ["openai"]
 server = ["fastapi", "uvicorn"]
 ui = ["streamlit"]

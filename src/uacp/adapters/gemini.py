@@ -7,8 +7,9 @@ import contextlib
 import json
 import os
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any, Literal, cast
 
+import httpx
 from google import genai
 from google.genai import errors, types
 
@@ -32,6 +33,17 @@ from uacp.adapters.base import (
 from uacp.adapters.registry import QuotaGuard, load_models_config
 from uacp.adapters.schema_tools import extract_json, normalize_schema_for
 from uacp.scl.context import BoundDocument
+
+try:
+    import aiohttp as _aiohttp
+
+    _NETWORK_ERRORS: tuple[type[BaseException], ...] = (
+        OSError,
+        httpx.HTTPError,
+        _aiohttp.ClientError,
+    )
+except ImportError:
+    _NETWORK_ERRORS = (OSError, httpx.HTTPError)
 
 
 class GeminiAdapter(Adapter):
@@ -214,21 +226,32 @@ class GeminiAdapter(Adapter):
         elif request.output_mode == "json_mode":
             config_args["response_mime_type"] = "application/json"
 
-        async def _call_api(cfg: types.GenerateContentConfig) -> types.GenerateContentResponse:
+        async def _generate_with_timeout(
+            cfg: types.GenerateContentConfig,
+        ) -> types.GenerateContentResponse:
             try:
                 return await asyncio.wait_for(
                     self.client.aio.models.generate_content(
                         model=request.model or self.model_id,
-                        contents=contents,
+                        contents=cast(Any, contents),
                         config=cfg,
                     ),
                     timeout=self.timeout,
                 )
-            except TimeoutError as err:
+            except (TimeoutError, httpx.TimeoutException) as err:
                 raise ProviderError(
                     f"Gemini API request timed out after {self.timeout}s",
                     provider=self.name,
                 ) from err
+            except _NETWORK_ERRORS as err:
+                raise ProviderError(
+                    f"Gemini network/connection error: {err}",
+                    provider=self.name,
+                ) from err
+
+        async def _call_api(cfg: types.GenerateContentConfig) -> types.GenerateContentResponse:
+            try:
+                return await _generate_with_timeout(cfg)
             except (errors.ClientError, errors.APIError) as err:
                 code = getattr(err, "code", None)
                 msg = getattr(err, "message", None) or str(err)
@@ -252,11 +275,7 @@ class GeminiAdapter(Adapter):
                     config_args.pop("response_schema", None)
                     config_args["response_mime_type"] = "application/json"
                     fallback_cfg = types.GenerateContentConfig(**config_args)
-                    return await self.client.aio.models.generate_content(
-                        model=request.model or self.model_id,
-                        contents=contents,
-                        config=fallback_cfg,
-                    )
+                    return await _generate_with_timeout(fallback_cfg)
 
                 raise ProviderError(
                     f"Gemini API error ({code}): {msg}",

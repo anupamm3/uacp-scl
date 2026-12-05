@@ -48,7 +48,7 @@ providers:
 aliases:
   alpha_default:
     provider: gemini
-    model_id: "gemini-2.0-flash"      # e.g. gemini-2.0-flash
+    model_id: "gemini-3.8-flash"      # e.g. gemini-2.0-flash
     limits:
       requests_per_minute: 15
       tokens_per_minute: 1_000_000

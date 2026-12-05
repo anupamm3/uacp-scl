@@ -1,0 +1,1026 @@
+{
+  "timestamp_utc": "2026-12-05T13:27:17.245221+00:00",
+  "is_dry_run": false,
+  "banner": "",
+  "artifact_file": "benchmark_results_20261205_132717.json",
+  "sizes": [
+    "small",
+    "medium",
+    "large"
+  ],
+  "repeats": 3,
+  "single_alias": "alpha_default",
+  "alpha_alias": "alpha_default",
+  "beta_alias": "beta_default",
+  "models": {
+    "alpha_default": {
+      "alias": "alpha_default",
+      "provider": "gemini",
+      "model_id": "gemini-2.0-flash",
+      "max_context": 1048576
+    },
+    "beta_default": {
+      "alias": "beta_default",
+      "provider": "groq",
+      "model_id": "openai/gpt-oss-20b",
+      "max_context": 131072
+    }
+  },
+  "config": {
+    "task_description": "Perform a comprehensive forensic financial audit of the transaction ledger, identify all anomalies (rounding drift, duplicate IDs, sign flips, missing counterparts), and generate verified Python remediation code to resolve them.",
+    "alpha_alias": "alpha_default",
+    "beta_alias": "beta_default",
+    "single_alias": null,
+    "repeats": 3,
+    "base_seed": 42,
+    "alpha_chunk_size": 20,
+    "alpha_max_llm_calls": 10,
+    "max_hops": 10,
+    "sandbox_timeout_s": 10.0,
+    "chars_per_token": 4,
+    "sizes": {
+      "small": {
+        "batches": 1,
+        "entries_per_batch": 12,
+        "description": "Small ledger (1 batch, 12 entries; 4 seeded anomalies)"
+      },
+      "medium": {
+        "batches": 2,
+        "entries_per_batch": 16,
+        "description": "Medium ledger (2 batches, 32 entries; 4 seeded anomalies)"
+      },
+      "large": {
+        "batches": 3,
+        "entries_per_batch": 20,
+        "description": "Large ledger (3 batches, 60 entries; 4 seeded anomalies)"
+      }
+    }
+  },
+  "call_estimate": {
+    "sizes": [
+      "small",
+      "medium",
+      "large"
+    ],
+    "repeats": 3,
+    "expected_total_calls": 54,
+    "max_total_calls": 216,
+    "per_size": [
+      {
+        "size": "small",
+        "batches": 1,
+        "entries_per_batch": 12,
+        "total_entries": 12,
+        "alpha_chunks": 1,
+        "expected_calls_per_repeat": 5,
+        "max_calls_per_repeat": 21,
+        "expected_total_calls": 15,
+        "max_total_calls": 63
+      },
+      {
+        "size": "medium",
+        "batches": 2,
+        "entries_per_batch": 16,
+        "total_entries": 32,
+        "alpha_chunks": 2,
+        "expected_calls_per_repeat": 6,
+        "max_calls_per_repeat": 24,
+        "expected_total_calls": 18,
+        "max_total_calls": 72
+      },
+      {
+        "size": "large",
+        "batches": 3,
+        "entries_per_batch": 20,
+        "total_entries": 60,
+        "alpha_chunks": 3,
+        "expected_calls_per_repeat": 7,
+        "max_calls_per_repeat": 27,
+        "expected_total_calls": 21,
+        "max_total_calls": 81
+      }
+    ]
+  },
+  "max_calls_limit": 80,
+  "stopped_early": false,
+  "runs": [
+    {
+      "size": "small",
+      "repeat": 1,
+      "seed": 42,
+      "system": "single_agent",
+      "wall_time_s": 11.427891,
+      "waited_s": 0.001018,
+      "active_time_s": 11.426874,
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "total_tokens": 0,
+      "llm_calls": 1,
+      "repairs": 0,
+      "per_model_tokens": {
+        "alpha_default": {
+          "alias": "alpha_default",
+          "provider": "gemini",
+          "model_id": "gemini-2.0-flash",
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "total_tokens": 0,
+          "llm_calls": 1
+        }
+      },
+      "strong_model_alias": "alpha_default",
+      "strong_model_tokens": 0,
+      "strong_model_calls": 1,
+      "schema_ok": false,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0,
+      "fix_rate": 0.0,
+      "hops": null,
+      "subtask_count": null,
+      "error_reason": "ProviderError: Gemini API error (404): This model models/gemini-2.0-flash is no longer available. Please update your code to use models/gemini-3.8-flash for the latest features and improvements. We recommend you to use the Interactions API (https://aistudio.google.com/docs/get-started).",
+      "per_call_usage": [
+        {
+          "agent_id": "single_agent",
+          "alias": "alpha_default",
+          "provider": "gemini",
+          "model_id": "gemini-2.0-flash",
+          "intent": "single_agent_audit_and_mitigate",
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "total_tokens": 0,
+          "duration_s": 11.41914,
+          "waited_s": 0.001018,
+          "error": "ProviderError: Gemini API error (404): This model models/gemini-2.0-flash is no longer available. Please update your code to use models/gemini-3.8-flash for the latest features and improvements. We recommend you to use the Interactions API (https://aistudio.google.com/docs/get-started)."
+        }
+      ]
+    },
+    {
+      "size": "small",
+      "repeat": 1,
+      "seed": 42,
+      "system": "multi_agent",
+      "wall_time_s": 9.352181,
+      "waited_s": 0.0,
+      "active_time_s": 9.352181,
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "total_tokens": 0,
+      "llm_calls": 1,
+      "repairs": 0,
+      "per_model_tokens": {
+        "alpha_default": {
+          "alias": "alpha_default",
+          "provider": "gemini",
+          "model_id": "gemini-2.0-flash",
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "total_tokens": 0,
+          "llm_calls": 1
+        }
+      },
+      "strong_model_alias": "alpha_default",
+      "strong_model_tokens": 0,
+      "strong_model_calls": 1,
+      "schema_ok": false,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0,
+      "fix_rate": 0.0,
+      "hops": 0,
+      "subtask_count": 0,
+      "error_reason": "ProviderError: Gemini API error (404): This model models/gemini-2.0-flash is no longer available. Please update your code to use models/gemini-3.8-flash for the latest features and improvements. We recommend you to use the Interactions API (https://aistudio.google.com/docs/get-started).",
+      "per_call_usage": [
+        {
+          "agent_id": "alpha",
+          "alias": "alpha_default",
+          "provider": "gemini",
+          "model_id": "gemini-2.0-flash",
+          "intent": "task_planning",
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "total_tokens": 0,
+          "duration_s": 9.343485,
+          "waited_s": 0.0,
+          "error": "ProviderError: Gemini API error (404): This model models/gemini-2.0-flash is no longer available. Please update your code to use models/gemini-3.8-flash for the latest features and improvements. We recommend you to use the Interactions API (https://aistudio.google.com/docs/get-started)."
+        }
+      ]
+    },
+    {
+      "size": "small",
+      "repeat": 2,
+      "seed": 43,
+      "system": "single_agent",
+      "wall_time_s": 11.616189,
+      "waited_s": 0.0,
+      "active_time_s": 11.616189,
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "total_tokens": 0,
+      "llm_calls": 1,
+      "repairs": 0,
+      "per_model_tokens": {
+        "alpha_default": {
+          "alias": "alpha_default",
+          "provider": "gemini",
+          "model_id": "gemini-2.0-flash",
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "total_tokens": 0,
+          "llm_calls": 1
+        }
+      },
+      "strong_model_alias": "alpha_default",
+      "strong_model_tokens": 0,
+      "strong_model_calls": 1,
+      "schema_ok": false,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0,
+      "fix_rate": 0.0,
+      "hops": null,
+      "subtask_count": null,
+      "error_reason": "ProviderError: Gemini API error (404): This model models/gemini-2.0-flash is no longer available. Please update your code to use models/gemini-3.8-flash for the latest features and improvements. We recommend you to use the Interactions API (https://aistudio.google.com/docs/get-started).",
+      "per_call_usage": [
+        {
+          "agent_id": "single_agent",
+          "alias": "alpha_default",
+          "provider": "gemini",
+          "model_id": "gemini-2.0-flash",
+          "intent": "single_agent_audit_and_mitigate",
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "total_tokens": 0,
+          "duration_s": 11.607666,
+          "waited_s": 0.0,
+          "error": "ProviderError: Gemini API error (404): This model models/gemini-2.0-flash is no longer available. Please update your code to use models/gemini-3.8-flash for the latest features and improvements. We recommend you to use the Interactions API (https://aistudio.google.com/docs/get-started)."
+        }
+      ]
+    },
+    {
+      "size": "small",
+      "repeat": 2,
+      "seed": 43,
+      "system": "multi_agent",
+      "wall_time_s": 10.803194,
+      "waited_s": 0.0,
+      "active_time_s": 10.803194,
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "total_tokens": 0,
+      "llm_calls": 1,
+      "repairs": 0,
+      "per_model_tokens": {
+        "alpha_default": {
+          "alias": "alpha_default",
+          "provider": "gemini",
+          "model_id": "gemini-2.0-flash",
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "total_tokens": 0,
+          "llm_calls": 1
+        }
+      },
+      "strong_model_alias": "alpha_default",
+      "strong_model_tokens": 0,
+      "strong_model_calls": 1,
+      "schema_ok": false,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0,
+      "fix_rate": 0.0,
+      "hops": 0,
+      "subtask_count": 0,
+      "error_reason": "ProviderError: Gemini API error (404): This model models/gemini-2.0-flash is no longer available. Please update your code to use models/gemini-3.8-flash for the latest features and improvements. We recommend you to use the Interactions API (https://aistudio.google.com/docs/get-started).",
+      "per_call_usage": [
+        {
+          "agent_id": "alpha",
+          "alias": "alpha_default",
+          "provider": "gemini",
+          "model_id": "gemini-2.0-flash",
+          "intent": "task_planning",
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "total_tokens": 0,
+          "duration_s": 10.795158,
+          "waited_s": 0.0,
+          "error": "ProviderError: Gemini API error (404): This model models/gemini-2.0-flash is no longer available. Please update your code to use models/gemini-3.8-flash for the latest features and improvements. We recommend you to use the Interactions API (https://aistudio.google.com/docs/get-started)."
+        }
+      ]
+    },
+    {
+      "size": "small",
+      "repeat": 3,
+      "seed": 44,
+      "system": "single_agent",
+      "wall_time_s": 11.201341,
+      "waited_s": 0.0,
+      "active_time_s": 11.201341,
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "total_tokens": 0,
+      "llm_calls": 1,
+      "repairs": 0,
+      "per_model_tokens": {
+        "alpha_default": {
+          "alias": "alpha_default",
+          "provider": "gemini",
+          "model_id": "gemini-2.0-flash",
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "total_tokens": 0,
+          "llm_calls": 1
+        }
+      },
+      "strong_model_alias": "alpha_default",
+      "strong_model_tokens": 0,
+      "strong_model_calls": 1,
+      "schema_ok": false,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0,
+      "fix_rate": 0.0,
+      "hops": null,
+      "subtask_count": null,
+      "error_reason": "ProviderError: Gemini API error (404): This model models/gemini-2.0-flash is no longer available. Please update your code to use models/gemini-3.8-flash for the latest features and improvements. We recommend you to use the Interactions API (https://aistudio.google.com/docs/get-started).",
+      "per_call_usage": [
+        {
+          "agent_id": "single_agent",
+          "alias": "alpha_default",
+          "provider": "gemini",
+          "model_id": "gemini-2.0-flash",
+          "intent": "single_agent_audit_and_mitigate",
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "total_tokens": 0,
+          "duration_s": 11.191911,
+          "waited_s": 0.0,
+          "error": "ProviderError: Gemini API error (404): This model models/gemini-2.0-flash is no longer available. Please update your code to use models/gemini-3.8-flash for the latest features and improvements. We recommend you to use the Interactions API (https://aistudio.google.com/docs/get-started)."
+        }
+      ]
+    },
+    {
+      "size": "small",
+      "repeat": 3,
+      "seed": 44,
+      "system": "multi_agent",
+      "wall_time_s": 10.131185,
+      "waited_s": 0.0,
+      "active_time_s": 10.131185,
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "total_tokens": 0,
+      "llm_calls": 1,
+      "repairs": 0,
+      "per_model_tokens": {
+        "alpha_default": {
+          "alias": "alpha_default",
+          "provider": "gemini",
+          "model_id": "gemini-2.0-flash",
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "total_tokens": 0,
+          "llm_calls": 1
+        }
+      },
+      "strong_model_alias": "alpha_default",
+      "strong_model_tokens": 0,
+      "strong_model_calls": 1,
+      "schema_ok": false,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0,
+      "fix_rate": 0.0,
+      "hops": 0,
+      "subtask_count": 0,
+      "error_reason": "ProviderError: Gemini API error (404): This model models/gemini-2.0-flash is no longer available. Please update your code to use models/gemini-3.8-flash for the latest features and improvements. We recommend you to use the Interactions API (https://aistudio.google.com/docs/get-started).",
+      "per_call_usage": [
+        {
+          "agent_id": "alpha",
+          "alias": "alpha_default",
+          "provider": "gemini",
+          "model_id": "gemini-2.0-flash",
+          "intent": "task_planning",
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "total_tokens": 0,
+          "duration_s": 10.122987,
+          "waited_s": 0.0,
+          "error": "ProviderError: Gemini API error (404): This model models/gemini-2.0-flash is no longer available. Please update your code to use models/gemini-3.8-flash for the latest features and improvements. We recommend you to use the Interactions API (https://aistudio.google.com/docs/get-started)."
+        }
+      ]
+    },
+    {
+      "size": "medium",
+      "repeat": 1,
+      "seed": 42,
+      "system": "single_agent",
+      "wall_time_s": 11.648424,
+      "waited_s": 0.0,
+      "active_time_s": 11.648424,
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "total_tokens": 0,
+      "llm_calls": 1,
+      "repairs": 0,
+      "per_model_tokens": {
+        "alpha_default": {
+          "alias": "alpha_default",
+          "provider": "gemini",
+          "model_id": "gemini-2.0-flash",
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "total_tokens": 0,
+          "llm_calls": 1
+        }
+      },
+      "strong_model_alias": "alpha_default",
+      "strong_model_tokens": 0,
+      "strong_model_calls": 1,
+      "schema_ok": false,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0,
+      "fix_rate": 0.0,
+      "hops": null,
+      "subtask_count": null,
+      "error_reason": "ProviderError: Gemini API error (404): This model models/gemini-2.0-flash is no longer available. Please update your code to use models/gemini-3.8-flash for the latest features and improvements. We recommend you to use the Interactions API (https://aistudio.google.com/docs/get-started).",
+      "per_call_usage": [
+        {
+          "agent_id": "single_agent",
+          "alias": "alpha_default",
+          "provider": "gemini",
+          "model_id": "gemini-2.0-flash",
+          "intent": "single_agent_audit_and_mitigate",
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "total_tokens": 0,
+          "duration_s": 11.639092,
+          "waited_s": 0.0,
+          "error": "ProviderError: Gemini API error (404): This model models/gemini-2.0-flash is no longer available. Please update your code to use models/gemini-3.8-flash for the latest features and improvements. We recommend you to use the Interactions API (https://aistudio.google.com/docs/get-started)."
+        }
+      ]
+    },
+    {
+      "size": "medium",
+      "repeat": 1,
+      "seed": 42,
+      "system": "multi_agent",
+      "wall_time_s": 10.277416,
+      "waited_s": 0.0,
+      "active_time_s": 10.277416,
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "total_tokens": 0,
+      "llm_calls": 1,
+      "repairs": 0,
+      "per_model_tokens": {
+        "alpha_default": {
+          "alias": "alpha_default",
+          "provider": "gemini",
+          "model_id": "gemini-2.0-flash",
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "total_tokens": 0,
+          "llm_calls": 1
+        }
+      },
+      "strong_model_alias": "alpha_default",
+      "strong_model_tokens": 0,
+      "strong_model_calls": 1,
+      "schema_ok": false,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0,
+      "fix_rate": 0.0,
+      "hops": 0,
+      "subtask_count": 0,
+      "error_reason": "ProviderError: Gemini API error (404): This model models/gemini-2.0-flash is no longer available. Please update your code to use models/gemini-3.8-flash for the latest features and improvements. We recommend you to use the Interactions API (https://aistudio.google.com/docs/get-started).",
+      "per_call_usage": [
+        {
+          "agent_id": "alpha",
+          "alias": "alpha_default",
+          "provider": "gemini",
+          "model_id": "gemini-2.0-flash",
+          "intent": "task_planning",
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "total_tokens": 0,
+          "duration_s": 10.269188,
+          "waited_s": 0.0,
+          "error": "ProviderError: Gemini API error (404): This model models/gemini-2.0-flash is no longer available. Please update your code to use models/gemini-3.8-flash for the latest features and improvements. We recommend you to use the Interactions API (https://aistudio.google.com/docs/get-started)."
+        }
+      ]
+    },
+    {
+      "size": "medium",
+      "repeat": 2,
+      "seed": 43,
+      "system": "single_agent",
+      "wall_time_s": 9.659448,
+      "waited_s": 0.0,
+      "active_time_s": 9.659448,
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "total_tokens": 0,
+      "llm_calls": 1,
+      "repairs": 0,
+      "per_model_tokens": {
+        "alpha_default": {
+          "alias": "alpha_default",
+          "provider": "gemini",
+          "model_id": "gemini-2.0-flash",
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "total_tokens": 0,
+          "llm_calls": 1
+        }
+      },
+      "strong_model_alias": "alpha_default",
+      "strong_model_tokens": 0,
+      "strong_model_calls": 1,
+      "schema_ok": false,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0,
+      "fix_rate": 0.0,
+      "hops": null,
+      "subtask_count": null,
+      "error_reason": "ProviderError: Gemini API error (404): This model models/gemini-2.0-flash is no longer available. Please update your code to use models/gemini-3.8-flash for the latest features and improvements. We recommend you to use the Interactions API (https://aistudio.google.com/docs/get-started).",
+      "per_call_usage": [
+        {
+          "agent_id": "single_agent",
+          "alias": "alpha_default",
+          "provider": "gemini",
+          "model_id": "gemini-2.0-flash",
+          "intent": "single_agent_audit_and_mitigate",
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "total_tokens": 0,
+          "duration_s": 9.650723,
+          "waited_s": 0.0,
+          "error": "ProviderError: Gemini API error (404): This model models/gemini-2.0-flash is no longer available. Please update your code to use models/gemini-3.8-flash for the latest features and improvements. We recommend you to use the Interactions API (https://aistudio.google.com/docs/get-started)."
+        }
+      ]
+    },
+    {
+      "size": "medium",
+      "repeat": 2,
+      "seed": 43,
+      "system": "multi_agent",
+      "wall_time_s": 10.62933,
+      "waited_s": 0.0,
+      "active_time_s": 10.62933,
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "total_tokens": 0,
+      "llm_calls": 1,
+      "repairs": 0,
+      "per_model_tokens": {
+        "alpha_default": {
+          "alias": "alpha_default",
+          "provider": "gemini",
+          "model_id": "gemini-2.0-flash",
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "total_tokens": 0,
+          "llm_calls": 1
+        }
+      },
+      "strong_model_alias": "alpha_default",
+      "strong_model_tokens": 0,
+      "strong_model_calls": 1,
+      "schema_ok": false,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0,
+      "fix_rate": 0.0,
+      "hops": 0,
+      "subtask_count": 0,
+      "error_reason": "ProviderError: Gemini API error (404): This model models/gemini-2.0-flash is no longer available. Please update your code to use models/gemini-3.8-flash for the latest features and improvements. We recommend you to use the Interactions API (https://aistudio.google.com/docs/get-started).",
+      "per_call_usage": [
+        {
+          "agent_id": "alpha",
+          "alias": "alpha_default",
+          "provider": "gemini",
+          "model_id": "gemini-2.0-flash",
+          "intent": "task_planning",
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "total_tokens": 0,
+          "duration_s": 10.62015,
+          "waited_s": 0.0,
+          "error": "ProviderError: Gemini API error (404): This model models/gemini-2.0-flash is no longer available. Please update your code to use models/gemini-3.8-flash for the latest features and improvements. We recommend you to use the Interactions API (https://aistudio.google.com/docs/get-started)."
+        }
+      ]
+    },
+    {
+      "size": "medium",
+      "repeat": 3,
+      "seed": 44,
+      "system": "single_agent",
+      "wall_time_s": 10.275451,
+      "waited_s": 0.0,
+      "active_time_s": 10.275451,
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "total_tokens": 0,
+      "llm_calls": 1,
+      "repairs": 0,
+      "per_model_tokens": {
+        "alpha_default": {
+          "alias": "alpha_default",
+          "provider": "gemini",
+          "model_id": "gemini-2.0-flash",
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "total_tokens": 0,
+          "llm_calls": 1
+        }
+      },
+      "strong_model_alias": "alpha_default",
+      "strong_model_tokens": 0,
+      "strong_model_calls": 1,
+      "schema_ok": false,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0,
+      "fix_rate": 0.0,
+      "hops": null,
+      "subtask_count": null,
+      "error_reason": "ProviderError: Gemini API error (404): This model models/gemini-2.0-flash is no longer available. Please update your code to use models/gemini-3.8-flash for the latest features and improvements. We recommend you to use the Interactions API (https://aistudio.google.com/docs/get-started).",
+      "per_call_usage": [
+        {
+          "agent_id": "single_agent",
+          "alias": "alpha_default",
+          "provider": "gemini",
+          "model_id": "gemini-2.0-flash",
+          "intent": "single_agent_audit_and_mitigate",
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "total_tokens": 0,
+          "duration_s": 10.267204,
+          "waited_s": 0.0,
+          "error": "ProviderError: Gemini API error (404): This model models/gemini-2.0-flash is no longer available. Please update your code to use models/gemini-3.8-flash for the latest features and improvements. We recommend you to use the Interactions API (https://aistudio.google.com/docs/get-started)."
+        }
+      ]
+    },
+    {
+      "size": "medium",
+      "repeat": 3,
+      "seed": 44,
+      "system": "multi_agent",
+      "wall_time_s": 11.35399,
+      "waited_s": 0.0,
+      "active_time_s": 11.35399,
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "total_tokens": 0,
+      "llm_calls": 1,
+      "repairs": 0,
+      "per_model_tokens": {
+        "alpha_default": {
+          "alias": "alpha_default",
+          "provider": "gemini",
+          "model_id": "gemini-2.0-flash",
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "total_tokens": 0,
+          "llm_calls": 1
+        }
+      },
+      "strong_model_alias": "alpha_default",
+      "strong_model_tokens": 0,
+      "strong_model_calls": 1,
+      "schema_ok": false,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0,
+      "fix_rate": 0.0,
+      "hops": 0,
+      "subtask_count": 0,
+      "error_reason": "ProviderError: Gemini API error (404): This model models/gemini-2.0-flash is no longer available. Please update your code to use models/gemini-3.8-flash for the latest features and improvements. We recommend you to use the Interactions API (https://aistudio.google.com/docs/get-started).",
+      "per_call_usage": [
+        {
+          "agent_id": "alpha",
+          "alias": "alpha_default",
+          "provider": "gemini",
+          "model_id": "gemini-2.0-flash",
+          "intent": "task_planning",
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "total_tokens": 0,
+          "duration_s": 11.345473,
+          "waited_s": 0.0,
+          "error": "ProviderError: Gemini API error (404): This model models/gemini-2.0-flash is no longer available. Please update your code to use models/gemini-3.8-flash for the latest features and improvements. We recommend you to use the Interactions API (https://aistudio.google.com/docs/get-started)."
+        }
+      ]
+    },
+    {
+      "size": "large",
+      "repeat": 1,
+      "seed": 42,
+      "system": "single_agent",
+      "wall_time_s": 10.566888,
+      "waited_s": 0.0,
+      "active_time_s": 10.566888,
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "total_tokens": 0,
+      "llm_calls": 1,
+      "repairs": 0,
+      "per_model_tokens": {
+        "alpha_default": {
+          "alias": "alpha_default",
+          "provider": "gemini",
+          "model_id": "gemini-2.0-flash",
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "total_tokens": 0,
+          "llm_calls": 1
+        }
+      },
+      "strong_model_alias": "alpha_default",
+      "strong_model_tokens": 0,
+      "strong_model_calls": 1,
+      "schema_ok": false,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0,
+      "fix_rate": 0.0,
+      "hops": null,
+      "subtask_count": null,
+      "error_reason": "ProviderError: Gemini API error (404): This model models/gemini-2.0-flash is no longer available. Please update your code to use models/gemini-3.8-flash for the latest features and improvements. We recommend you to use the Interactions API (https://aistudio.google.com/docs/get-started).",
+      "per_call_usage": [
+        {
+          "agent_id": "single_agent",
+          "alias": "alpha_default",
+          "provider": "gemini",
+          "model_id": "gemini-2.0-flash",
+          "intent": "single_agent_audit_and_mitigate",
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "total_tokens": 0,
+          "duration_s": 10.555243,
+          "waited_s": 0.0,
+          "error": "ProviderError: Gemini API error (404): This model models/gemini-2.0-flash is no longer available. Please update your code to use models/gemini-3.8-flash for the latest features and improvements. We recommend you to use the Interactions API (https://aistudio.google.com/docs/get-started)."
+        }
+      ]
+    },
+    {
+      "size": "large",
+      "repeat": 1,
+      "seed": 42,
+      "system": "multi_agent",
+      "wall_time_s": 10.996376,
+      "waited_s": 0.0,
+      "active_time_s": 10.996376,
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "total_tokens": 0,
+      "llm_calls": 1,
+      "repairs": 0,
+      "per_model_tokens": {
+        "alpha_default": {
+          "alias": "alpha_default",
+          "provider": "gemini",
+          "model_id": "gemini-2.0-flash",
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "total_tokens": 0,
+          "llm_calls": 1
+        }
+      },
+      "strong_model_alias": "alpha_default",
+      "strong_model_tokens": 0,
+      "strong_model_calls": 1,
+      "schema_ok": false,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0,
+      "fix_rate": 0.0,
+      "hops": 0,
+      "subtask_count": 0,
+      "error_reason": "ProviderError: Gemini API error (404): This model models/gemini-2.0-flash is no longer available. Please update your code to use models/gemini-3.8-flash for the latest features and improvements. We recommend you to use the Interactions API (https://aistudio.google.com/docs/get-started).",
+      "per_call_usage": [
+        {
+          "agent_id": "alpha",
+          "alias": "alpha_default",
+          "provider": "gemini",
+          "model_id": "gemini-2.0-flash",
+          "intent": "task_planning",
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "total_tokens": 0,
+          "duration_s": 10.987575,
+          "waited_s": 0.0,
+          "error": "ProviderError: Gemini API error (404): This model models/gemini-2.0-flash is no longer available. Please update your code to use models/gemini-3.8-flash for the latest features and improvements. We recommend you to use the Interactions API (https://aistudio.google.com/docs/get-started)."
+        }
+      ]
+    },
+    {
+      "size": "large",
+      "repeat": 2,
+      "seed": 43,
+      "system": "single_agent",
+      "wall_time_s": 10.835307,
+      "waited_s": 0.0,
+      "active_time_s": 10.835307,
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "total_tokens": 0,
+      "llm_calls": 1,
+      "repairs": 0,
+      "per_model_tokens": {
+        "alpha_default": {
+          "alias": "alpha_default",
+          "provider": "gemini",
+          "model_id": "gemini-2.0-flash",
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "total_tokens": 0,
+          "llm_calls": 1
+        }
+      },
+      "strong_model_alias": "alpha_default",
+      "strong_model_tokens": 0,
+      "strong_model_calls": 1,
+      "schema_ok": false,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0,
+      "fix_rate": 0.0,
+      "hops": null,
+      "subtask_count": null,
+      "error_reason": "ProviderError: Gemini API error (404): This model models/gemini-2.0-flash is no longer available. Please update your code to use models/gemini-3.8-flash for the latest features and improvements. We recommend you to use the Interactions API (https://aistudio.google.com/docs/get-started).",
+      "per_call_usage": [
+        {
+          "agent_id": "single_agent",
+          "alias": "alpha_default",
+          "provider": "gemini",
+          "model_id": "gemini-2.0-flash",
+          "intent": "single_agent_audit_and_mitigate",
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "total_tokens": 0,
+          "duration_s": 10.826551,
+          "waited_s": 0.0,
+          "error": "ProviderError: Gemini API error (404): This model models/gemini-2.0-flash is no longer available. Please update your code to use models/gemini-3.8-flash for the latest features and improvements. We recommend you to use the Interactions API (https://aistudio.google.com/docs/get-started)."
+        }
+      ]
+    },
+    {
+      "size": "large",
+      "repeat": 2,
+      "seed": 43,
+      "system": "multi_agent",
+      "wall_time_s": 10.718694,
+      "waited_s": 0.0,
+      "active_time_s": 10.718694,
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "total_tokens": 0,
+      "llm_calls": 1,
+      "repairs": 0,
+      "per_model_tokens": {
+        "alpha_default": {
+          "alias": "alpha_default",
+          "provider": "gemini",
+          "model_id": "gemini-2.0-flash",
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "total_tokens": 0,
+          "llm_calls": 1
+        }
+      },
+      "strong_model_alias": "alpha_default",
+      "strong_model_tokens": 0,
+      "strong_model_calls": 1,
+      "schema_ok": false,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0,
+      "fix_rate": 0.0,
+      "hops": 0,
+      "subtask_count": 0,
+      "error_reason": "ProviderError: Gemini API error (404): This model models/gemini-2.0-flash is no longer available. Please update your code to use models/gemini-3.8-flash for the latest features and improvements. We recommend you to use the Interactions API (https://aistudio.google.com/docs/get-started).",
+      "per_call_usage": [
+        {
+          "agent_id": "alpha",
+          "alias": "alpha_default",
+          "provider": "gemini",
+          "model_id": "gemini-2.0-flash",
+          "intent": "task_planning",
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "total_tokens": 0,
+          "duration_s": 10.710538,
+          "waited_s": 0.0,
+          "error": "ProviderError: Gemini API error (404): This model models/gemini-2.0-flash is no longer available. Please update your code to use models/gemini-3.8-flash for the latest features and improvements. We recommend you to use the Interactions API (https://aistudio.google.com/docs/get-started)."
+        }
+      ]
+    },
+    {
+      "size": "large",
+      "repeat": 3,
+      "seed": 44,
+      "system": "single_agent",
+      "wall_time_s": 10.441518,
+      "waited_s": 0.0,
+      "active_time_s": 10.441518,
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "total_tokens": 0,
+      "llm_calls": 1,
+      "repairs": 0,
+      "per_model_tokens": {
+        "alpha_default": {
+          "alias": "alpha_default",
+          "provider": "gemini",
+          "model_id": "gemini-2.0-flash",
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "total_tokens": 0,
+          "llm_calls": 1
+        }
+      },
+      "strong_model_alias": "alpha_default",
+      "strong_model_tokens": 0,
+      "strong_model_calls": 1,
+      "schema_ok": false,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0,
+      "fix_rate": 0.0,
+      "hops": null,
+      "subtask_count": null,
+      "error_reason": "ProviderError: Gemini API error (404): This model models/gemini-2.0-flash is no longer available. Please update your code to use models/gemini-3.8-flash for the latest features and improvements. We recommend you to use the Interactions API (https://aistudio.google.com/docs/get-started).",
+      "per_call_usage": [
+        {
+          "agent_id": "single_agent",
+          "alias": "alpha_default",
+          "provider": "gemini",
+          "model_id": "gemini-2.0-flash",
+          "intent": "single_agent_audit_and_mitigate",
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "total_tokens": 0,
+          "duration_s": 10.433288,
+          "waited_s": 0.0,
+          "error": "ProviderError: Gemini API error (404): This model models/gemini-2.0-flash is no longer available. Please update your code to use models/gemini-3.8-flash for the latest features and improvements. We recommend you to use the Interactions API (https://aistudio.google.com/docs/get-started)."
+        }
+      ]
+    },
+    {
+      "size": "large",
+      "repeat": 3,
+      "seed": 44,
+      "system": "multi_agent",
+      "wall_time_s": 11.018835,
+      "waited_s": 0.0,
+      "active_time_s": 11.018835,
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "total_tokens": 0,
+      "llm_calls": 1,
+      "repairs": 0,
+      "per_model_tokens": {
+        "alpha_default": {
+          "alias": "alpha_default",
+          "provider": "gemini",
+          "model_id": "gemini-2.0-flash",
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "total_tokens": 0,
+          "llm_calls": 1
+        }
+      },
+      "strong_model_alias": "alpha_default",
+      "strong_model_tokens": 0,
+      "strong_model_calls": 1,
+      "schema_ok": false,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0,
+      "fix_rate": 0.0,
+      "hops": 0,
+      "subtask_count": 0,
+      "error_reason": "ProviderError: Gemini API error (404): This model models/gemini-2.0-flash is no longer available. Please update your code to use models/gemini-3.8-flash for the latest features and improvements. We recommend you to use the Interactions API (https://aistudio.google.com/docs/get-started).",
+      "per_call_usage": [
+        {
+          "agent_id": "alpha",
+          "alias": "alpha_default",
+          "provider": "gemini",
+          "model_id": "gemini-2.0-flash",
+          "intent": "task_planning",
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "total_tokens": 0,
+          "duration_s": 11.00952,
+          "waited_s": 0.0,
+          "error": "ProviderError: Gemini API error (404): This model models/gemini-2.0-flash is no longer available. Please update your code to use models/gemini-3.8-flash for the latest features and improvements. We recommend you to use the Interactions API (https://aistudio.google.com/docs/get-started)."
+        }
+      ]
+    }
+  ]
+}

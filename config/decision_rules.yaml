@@ -1,0 +1,77 @@
+# ── UACP-SCL Task Division & Assignment Decision Rules ─────────────────────────
+# Read by frontend/helpers.py and displayed in the Streamlit "Decision rules"
+# expander and "How it works" tab. Values are never hardcoded in Python UI code.
+# ─────────────────────────────────────────────────────────────────────────────
+
+difficulty_rubric:
+  min_level: 1
+  max_level: 5
+  ai_score_max: 10
+  ai_to_rubric_divisor: 2  # ceil(complexity_score / 2) maps 1..10 -> 1..5
+  levels:
+    - level: 1
+      label: "Trivial"
+      description: "Single-step formatting, summary, or direct lookup with no dependencies."
+      typical_agent: "beta"
+    - level: 2
+      label: "Simple"
+      description: "Routine text drafting or straightforward data transformation."
+      typical_agent: "beta"
+    - level: 3
+      label: "Moderate"
+      description: "Multi-step execution, code generation, or dependent synthesis."
+      typical_agent: "beta"
+    - level: 4
+      label: "Complex"
+      description: "Deep analytical reasoning, forensic auditing, or multi-criteria evaluation."
+      typical_agent: "alpha"
+    - level: 5
+      label: "Expert"
+      description: "High-stakes large-input reasoning, cross-validation, or compliance attestation."
+      typical_agent: "alpha"
+
+adjustments:
+  - name: "input_size"
+    label: "Input size"
+    delta: 1
+    input_chars_threshold: 2500
+    ledger_entries_threshold: 25
+    description: "Adds +1 difficulty when task or ledger input reaches >= 25 entries or >= 2,500 characters."
+  - name: "needs_code"
+    label: "Needs code"
+    delta: 1
+    keywords:
+      - "code"
+      - "python"
+      - "script"
+      - "mitigate"
+      - "remediation"
+      - "patch"
+      - "sandbox"
+      - "program"
+    capabilities:
+      - "remediation_execution"
+      - "ledger_remediation"
+    description: "Adds +1 difficulty when the subtask requires generating or running Python code."
+  - name: "has_dependencies"
+    label: "Has dependencies"
+    delta: 1
+    min_dependencies: 1
+    description: "Adds +1 difficulty when the subtask depends on outputs from prior subtasks."
+
+assignment_rule:
+  hard_gate: "agent.complexity_level >= adjusted_difficulty"
+  ranking_priority:
+    - "strength_match"
+    - "lowest_load"
+    - "lowest_cost"
+    - "lowest_latency"
+    - "agent_id"
+  summary: >-
+    Agent complexity_level must be at least the adjusted subtask difficulty,
+    then rank by strength match, lowest current load, and lowest cost.
+
+limits:
+  max_negotiation_rounds: 2
+  max_hops: 5
+  max_agent_load: 5

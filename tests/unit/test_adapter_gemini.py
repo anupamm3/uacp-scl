@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock
 
+import httpx
 import pytest
 from google.genai import errors, types
 
@@ -359,3 +361,38 @@ def test_missing_api_key_raises_auth_error(monkeypatch: pytest.MonkeyPatch) -> N
     with pytest.raises(AuthError) as exc_info:
         _ = adapter.client
     assert "GEMINI_API_KEY is not set" in str(exc_info.value)
+
+
+@pytest.mark.asyncio
+async def test_invoke_network_and_dns_errors_map_to_provider_error(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Ensure DNS/connection errors (OS, httpx, or aiohttp) map cleanly to ProviderError."""
+    monkeypatch.setattr(asyncio, "sleep", AsyncMock())
+
+    mock_client = MagicMock()
+    mock_generate = AsyncMock(side_effect=OSError("Temporary failure in name resolution"))
+    mock_client.aio.models.generate_content = mock_generate
+
+    adapter = GeminiAdapter(client=mock_client)
+    request = CompiledRequest(
+        provider="gemini",
+        model="gemini-2.0-flash",
+        messages=[Message(role="user", content="Ping")],
+    )
+
+    with pytest.raises(ProviderError) as exc_os:
+        await adapter.invoke(request)
+    assert "network/connection error" in str(exc_os.value)
+
+    mock_generate.side_effect = httpx.ConnectError("Connection refused")
+    with pytest.raises(ProviderError) as exc_httpx:
+        await adapter.invoke(request)
+    assert "network/connection error" in str(exc_httpx.value)
+
+    aiohttp_mod = pytest.importorskip("aiohttp")
+    assert hasattr(aiohttp_mod, "ClientConnectorDNSError")
+    mock_generate.side_effect = aiohttp_mod.ClientError("Simulated aiohttp transport error")
+    with pytest.raises(ProviderError) as exc_aiohttp:
+        await adapter.invoke(request)
+    assert "network/connection error" in str(exc_aiohttp.value)

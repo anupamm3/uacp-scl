@@ -1,0 +1,219 @@
+{
+  "timestamp_utc": "2026-12-05T13:38:53.526186+00:00",
+  "is_dry_run": false,
+  "banner": "",
+  "artifact_file": "benchmark_results_20261205_133853.json",
+  "sizes": [
+    "small"
+  ],
+  "repeats": 1,
+  "single_alias": "alpha_default",
+  "alpha_alias": "alpha_default",
+  "beta_alias": "beta_default",
+  "models": {
+    "alpha_default": {
+      "alias": "alpha_default",
+      "provider": "gemini",
+      "model_id": "gemini-3.8-flash",
+      "max_context": 1048576
+    },
+    "beta_default": {
+      "alias": "beta_default",
+      "provider": "groq",
+      "model_id": "openai/gpt-oss-20b",
+      "max_context": 131072
+    }
+  },
+  "config": {
+    "task_description": "Perform a comprehensive forensic financial audit of the transaction ledger, identify all anomalies (rounding drift, duplicate IDs, sign flips, missing counterparts), and generate verified Python remediation code to resolve them.",
+    "alpha_alias": "alpha_default",
+    "beta_alias": "beta_default",
+    "single_alias": null,
+    "repeats": 3,
+    "base_seed": 42,
+    "alpha_chunk_size": 20,
+    "alpha_max_llm_calls": 10,
+    "max_hops": 10,
+    "sandbox_timeout_s": 10.0,
+    "chars_per_token": 4,
+    "sizes": {
+      "small": {
+        "batches": 1,
+        "entries_per_batch": 12,
+        "description": "Small ledger (1 batch, 12 entries; 4 seeded anomalies)"
+      },
+      "medium": {
+        "batches": 2,
+        "entries_per_batch": 16,
+        "description": "Medium ledger (2 batches, 32 entries; 4 seeded anomalies)"
+      },
+      "large": {
+        "batches": 3,
+        "entries_per_batch": 20,
+        "description": "Large ledger (3 batches, 60 entries; 4 seeded anomalies)"
+      }
+    }
+  },
+  "call_estimate": {
+    "sizes": [
+      "small"
+    ],
+    "repeats": 1,
+    "expected_total_calls": 5,
+    "max_total_calls": 21,
+    "per_size": [
+      {
+        "size": "small",
+        "batches": 1,
+        "entries_per_batch": 12,
+        "total_entries": 12,
+        "alpha_chunks": 1,
+        "expected_calls_per_repeat": 5,
+        "max_calls_per_repeat": 21,
+        "expected_total_calls": 5,
+        "max_total_calls": 21
+      }
+    ]
+  },
+  "max_calls_limit": 15,
+  "stopped_early": false,
+  "runs": [
+    {
+      "size": "small",
+      "repeat": 1,
+      "seed": 42,
+      "system": "single_agent",
+      "wall_time_s": 137.584138,
+      "waited_s": 0.001672,
+      "active_time_s": 137.582466,
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "total_tokens": 0,
+      "llm_calls": 1,
+      "repairs": 0,
+      "per_model_tokens": {
+        "alpha_default": {
+          "alias": "alpha_default",
+          "provider": "gemini",
+          "model_id": "gemini-3.8-flash",
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "total_tokens": 0,
+          "llm_calls": 1
+        }
+      },
+      "strong_model_alias": "alpha_default",
+      "strong_model_tokens": 0,
+      "strong_model_calls": 1,
+      "schema_ok": false,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0,
+      "fix_rate": 0.0,
+      "hops": null,
+      "subtask_count": null,
+      "error_reason": "ProviderError: Gemini API error (503): This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later.",
+      "per_call_usage": [
+        {
+          "agent_id": "single_agent",
+          "alias": "alpha_default",
+          "provider": "gemini",
+          "model_id": "gemini-3.8-flash",
+          "intent": "single_agent_audit_and_mitigate",
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "total_tokens": 0,
+          "duration_s": 137.574196,
+          "waited_s": 0.001672,
+          "error": "ProviderError: Gemini API error (503): This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later."
+        }
+      ]
+    },
+    {
+      "size": "small",
+      "repeat": 1,
+      "seed": 42,
+      "system": "multi_agent",
+      "wall_time_s": 139.285156,
+      "waited_s": 0.0,
+      "active_time_s": 139.285156,
+      "input_tokens": 3801,
+      "output_tokens": 2144,
+      "total_tokens": 5945,
+      "llm_calls": 3,
+      "repairs": 0,
+      "per_model_tokens": {
+        "alpha_default": {
+          "alias": "alpha_default",
+          "provider": "gemini",
+          "model_id": "gemini-3.8-flash",
+          "input_tokens": 2001,
+          "output_tokens": 623,
+          "total_tokens": 2624,
+          "llm_calls": 2
+        },
+        "beta_default": {
+          "alias": "beta_default",
+          "provider": "groq",
+          "model_id": "openai/gpt-oss-20b",
+          "input_tokens": 1800,
+          "output_tokens": 1521,
+          "total_tokens": 3321,
+          "llm_calls": 1
+        }
+      },
+      "strong_model_alias": "alpha_default",
+      "strong_model_tokens": 2624,
+      "strong_model_calls": 2,
+      "schema_ok": true,
+      "precision": 0.75,
+      "recall": 0.75,
+      "f1": 0.75,
+      "fix_rate": 0.5,
+      "hops": 5,
+      "subtask_count": 2,
+      "error_reason": "Verification incomplete: 2 baseline anomalies remain.",
+      "per_call_usage": [
+        {
+          "agent_id": "alpha",
+          "alias": "alpha_default",
+          "provider": "gemini",
+          "model_id": "gemini-3.8-flash",
+          "intent": "task_planning",
+          "input_tokens": 586,
+          "output_tokens": 289,
+          "total_tokens": 875,
+          "duration_s": 109.927661,
+          "waited_s": 0.0,
+          "error": null
+        },
+        {
+          "agent_id": "alpha",
+          "alias": "alpha_default",
+          "provider": "gemini",
+          "model_id": "gemini-3.8-flash",
+          "intent": "financial_audit",
+          "input_tokens": 1415,
+          "output_tokens": 334,
+          "total_tokens": 1749,
+          "duration_s": 22.258869,
+          "waited_s": 0.0,
+          "error": null
+        },
+        {
+          "agent_id": "beta",
+          "alias": "beta_default",
+          "provider": "groq",
+          "model_id": "openai/gpt-oss-20b",
+          "intent": "ledger_remediation",
+          "input_tokens": 1800,
+          "output_tokens": 1521,
+          "total_tokens": 3321,
+          "duration_s": 6.792954,
+          "waited_s": 0.0,
+          "error": null
+        }
+      ]
+    }
+  ]
+}

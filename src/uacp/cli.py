@@ -43,6 +43,13 @@ run_app = typer.Typer(
 )
 uacp_app.add_typer(run_app, name="run")
 
+benchmark_app = typer.Typer(
+    name="benchmark",
+    help="Benchmark single-agent vs multi-agent task division and generate reports.",
+    no_args_is_help=True,
+)
+uacp_app.add_typer(benchmark_app, name="benchmark")
+
 # Backward compatibility alias
 app = scl_app
 
@@ -854,6 +861,144 @@ def uacp_trace(
                 f"  • [bold]{r.alias}[/bold] ({r.provider}): "
                 f"{r.requests_used} reqs, {r.tokens_used} tokens {pct_info}{warn_str}"
             )
+
+
+def _normalize_benchmark_sizes(
+    sizes: list[str] | None,
+    extra_sizes: list[str] | None,
+) -> list[str] | None:
+    """Flatten --sizes values supporting repeated flags, commas, or space-separated args."""
+    combined: list[str] = []
+    for group in (sizes, extra_sizes):
+        if not group:
+            continue
+        for item in group:
+            for token in str(item).replace(",", " ").split():
+                if token.strip():
+                    combined.append(token.strip())
+    return combined or None
+
+
+@benchmark_app.command("run")
+def benchmark_run_cmd(
+    sizes: Annotated[
+        list[str] | None,
+        typer.Option(
+            "--sizes",
+            help="Dataset size preset(s) from config/benchmark.yaml (e.g., small medium large)",
+        ),
+    ] = None,
+    extra_sizes: Annotated[
+        list[str] | None,
+        typer.Argument(hidden=True),
+    ] = None,
+    repeats: Annotated[
+        int | None,
+        typer.Option("--repeats", min=1, help="Number of repeats per size (default from config)"),
+    ] = None,
+    single_alias: Annotated[
+        str | None,
+        typer.Option(
+            "--single-alias",
+            help="Model alias for single-agent baseline (default: highest complexity_level)",
+        ),
+    ] = None,
+    alpha_alias: Annotated[
+        str | None,
+        typer.Option("--alpha-alias", help="Model alias for multi-agent Alpha"),
+    ] = None,
+    beta_alias: Annotated[
+        str | None,
+        typer.Option("--beta-alias", help="Model alias for multi-agent Beta"),
+    ] = None,
+    yes: Annotated[
+        bool,
+        typer.Option("--yes", "-y", help="Confirm live API call estimate without prompt"),
+    ] = False,
+    max_calls: Annotated[
+        int | None,
+        typer.Option("--max-calls", min=1, help="Hard cap on total LLM calls across the run"),
+    ] = None,
+    dry_run: Annotated[
+        bool,
+        typer.Option(
+            "--dry-run",
+            help="Use FakeAdapter only; labels and saves all outputs as DRYRUN_*",
+        ),
+    ] = False,
+    config: Annotated[
+        Path | None,
+        typer.Option("--config", help="Path to benchmark configuration YAML"),
+    ] = None,
+    output_dir: Annotated[
+        Path,
+        typer.Option("--output-dir", help="Directory for benchmark results and reports"),
+    ] = Path("results"),
+) -> None:
+    """Run single-agent vs multi-agent benchmark and generate summary, CSV, and charts."""
+    load_env()
+    from uacp.benchmark.report import generate_benchmark_report
+    from uacp.benchmark.runner import run_benchmark
+
+    normalized_sizes = _normalize_benchmark_sizes(sizes, extra_sizes)
+    try:
+        exit_code, bundle = asyncio.run(
+            run_benchmark(
+                sizes=normalized_sizes,
+                repeats=repeats,
+                single_alias=single_alias,
+                alpha_alias=alpha_alias,
+                beta_alias=beta_alias,
+                yes=yes,
+                max_calls=max_calls,
+                dry_run=dry_run,
+                config_path=config,
+                output_dir=output_dir,
+                console=console,
+            )
+        )
+    except Exception as exc:
+        console.print(f"[bold red]Benchmark error: {exc}[/bold red]")
+        raise typer.Exit(code=1) from exc
+
+    if exit_code != 0 or bundle is None:
+        raise typer.Exit(code=exit_code or 1)
+
+    artifacts = generate_benchmark_report(bundle, output_dir=output_dir, console=console)
+    if bundle.is_dry_run:
+        console.print("\n[bold magenta]DRY RUN - NOT REAL RESULTS[/bold magenta]")
+    console.print(f"[bold cyan]Verdict:[/bold cyan] {artifacts.verdict_summary}")
+
+
+@benchmark_app.command("report")
+def benchmark_report_cmd(
+    input_file: Annotated[
+        Path,
+        typer.Option(
+            "--input",
+            "-i",
+            help="Path to saved benchmark_results.json (or DRYRUN_*.json)",
+        ),
+    ] = Path("results/benchmark_results.json"),
+    output_dir: Annotated[
+        Path | None,
+        typer.Option("--output-dir", help="Output directory (defaults to input file's directory)"),
+    ] = None,
+) -> None:
+    """Regenerate Markdown summary, CSV, verdict, and PNG charts offline from saved JSON."""
+    from uacp.benchmark.report import generate_benchmark_report, load_benchmark_results
+
+    if not input_file.is_file():
+        console.print(f"[bold red]Results file not found: {input_file}[/bold red]")
+        raise typer.Exit(code=1)
+
+    target_dir = output_dir if output_dir is not None else input_file.parent
+    bundle = load_benchmark_results(input_file)
+    artifacts = generate_benchmark_report(bundle, output_dir=target_dir, console=console)
+    if bundle.is_dry_run:
+        console.print("\n[bold magenta]DRY RUN - NOT REAL RESULTS[/bold magenta]")
+    console.print(f"[bold cyan]Verdict:[/bold cyan] {artifacts.verdict_summary}")
+
 
 
 

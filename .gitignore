@@ -1,7 +1,7 @@
 # ── Environment & secrets ─────────────────────────────────────────
 .env
-.env.local
-.env.*.local
+.env.*
+!.env.example
 
 # ── Virtual environments ──────────────────────────────────────────
 .venv/
@@ -12,7 +12,6 @@ env/
 __pycache__/
 *.py[cod]
 *$py.class
-*.pyo
 
 # ── Build artifacts ───────────────────────────────────────────────
 dist/
@@ -24,16 +23,30 @@ build/
 .pytest_cache/
 .mypy_cache/
 .ruff_cache/
+.hypothesis/
 .coverage
+.coverage.*
 htmlcov/
+.cache/
 
-# ── Databases ─────────────────────────────────────────────────────
+# ── Docs build output ─────────────────────────────────────────────
+/site/
+
+# ── Databases & runtime trace logs ────────────────────────────────
 *.db
+*.db-wal
+*.db-shm
+*.sqlite
 *.sqlite3
+*.jsonl
 
 # ── Recorded secrets / fixtures (may contain API responses) ──────
 examples/recorded/*.json
 !examples/recorded/.gitkeep
+
+# ── Benchmark dry-run outputs ─────────────────────────────────────
+results/DRYRUN_*
+results/charts/DRYRUN_*
 
 # ── IDE ───────────────────────────────────────────────────────────
 .idea/

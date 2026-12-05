@@ -1,0 +1,1096 @@
+{
+  "timestamp_utc": "2026-12-05T13:55:54.990417+00:00",
+  "is_dry_run": false,
+  "banner": "",
+  "artifact_file": "benchmark_results_20261205_135554.json",
+  "sizes": [
+    "small",
+    "medium",
+    "large"
+  ],
+  "repeats": 3,
+  "single_alias": "alpha_default",
+  "alpha_alias": "alpha_default",
+  "beta_alias": "beta_default",
+  "models": {
+    "alpha_default": {
+      "alias": "alpha_default",
+      "provider": "gemini",
+      "model_id": "gemini-3.8-flash",
+      "max_context": 1048576
+    },
+    "beta_default": {
+      "alias": "beta_default",
+      "provider": "groq",
+      "model_id": "openai/gpt-oss-20b",
+      "max_context": 131072
+    }
+  },
+  "config": {
+    "task_description": "Perform a comprehensive forensic financial audit of the transaction ledger, identify all anomalies (rounding drift, duplicate IDs, sign flips, missing counterparts), and generate verified Python remediation code to resolve them.",
+    "alpha_alias": "alpha_default",
+    "beta_alias": "beta_default",
+    "single_alias": null,
+    "repeats": 3,
+    "base_seed": 42,
+    "alpha_chunk_size": 20,
+    "alpha_max_llm_calls": 10,
+    "max_hops": 10,
+    "sandbox_timeout_s": 10.0,
+    "chars_per_token": 4,
+    "sizes": {
+      "small": {
+        "batches": 1,
+        "entries_per_batch": 12,
+        "description": "Small ledger (1 batch, 12 entries; 4 seeded anomalies)"
+      },
+      "medium": {
+        "batches": 2,
+        "entries_per_batch": 16,
+        "description": "Medium ledger (2 batches, 32 entries; 4 seeded anomalies)"
+      },
+      "large": {
+        "batches": 3,
+        "entries_per_batch": 20,
+        "description": "Large ledger (3 batches, 60 entries; 4 seeded anomalies)"
+      }
+    }
+  },
+  "call_estimate": {
+    "sizes": [
+      "small",
+      "medium",
+      "large"
+    ],
+    "repeats": 3,
+    "expected_total_calls": 54,
+    "max_total_calls": 216,
+    "per_size": [
+      {
+        "size": "small",
+        "batches": 1,
+        "entries_per_batch": 12,
+        "total_entries": 12,
+        "alpha_chunks": 1,
+        "expected_calls_per_repeat": 5,
+        "max_calls_per_repeat": 21,
+        "expected_total_calls": 15,
+        "max_total_calls": 63
+      },
+      {
+        "size": "medium",
+        "batches": 2,
+        "entries_per_batch": 16,
+        "total_entries": 32,
+        "alpha_chunks": 2,
+        "expected_calls_per_repeat": 6,
+        "max_calls_per_repeat": 24,
+        "expected_total_calls": 18,
+        "max_total_calls": 72
+      },
+      {
+        "size": "large",
+        "batches": 3,
+        "entries_per_batch": 20,
+        "total_entries": 60,
+        "alpha_chunks": 3,
+        "expected_calls_per_repeat": 7,
+        "max_calls_per_repeat": 27,
+        "expected_total_calls": 21,
+        "max_total_calls": 81
+      }
+    ]
+  },
+  "max_calls_limit": 80,
+  "stopped_early": false,
+  "runs": [
+    {
+      "size": "small",
+      "repeat": 1,
+      "seed": 42,
+      "system": "single_agent",
+      "wall_time_s": 137.439893,
+      "waited_s": 0.001748,
+      "active_time_s": 137.438145,
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "total_tokens": 0,
+      "llm_calls": 1,
+      "repairs": 0,
+      "per_model_tokens": {
+        "alpha_default": {
+          "alias": "alpha_default",
+          "provider": "gemini",
+          "model_id": "gemini-3.8-flash",
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "total_tokens": 0,
+          "llm_calls": 1
+        }
+      },
+      "strong_model_alias": "alpha_default",
+      "strong_model_tokens": 0,
+      "strong_model_calls": 1,
+      "schema_ok": false,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0,
+      "fix_rate": 0.0,
+      "hops": null,
+      "subtask_count": null,
+      "error_reason": "ProviderError: Gemini API error (503): This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later.",
+      "per_call_usage": [
+        {
+          "agent_id": "single_agent",
+          "alias": "alpha_default",
+          "provider": "gemini",
+          "model_id": "gemini-3.8-flash",
+          "intent": "single_agent_audit_and_mitigate",
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "total_tokens": 0,
+          "duration_s": 137.427627,
+          "waited_s": 0.001748,
+          "error": "ProviderError: Gemini API error (503): This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later."
+        }
+      ]
+    },
+    {
+      "size": "small",
+      "repeat": 1,
+      "seed": 42,
+      "system": "multi_agent",
+      "wall_time_s": 247.884505,
+      "waited_s": 0.0,
+      "active_time_s": 247.884505,
+      "input_tokens": 3823,
+      "output_tokens": 2242,
+      "total_tokens": 6065,
+      "llm_calls": 3,
+      "repairs": 0,
+      "per_model_tokens": {
+        "alpha_default": {
+          "alias": "alpha_default",
+          "provider": "gemini",
+          "model_id": "gemini-3.8-flash",
+          "input_tokens": 2003,
+          "output_tokens": 686,
+          "total_tokens": 2689,
+          "llm_calls": 2
+        },
+        "beta_default": {
+          "alias": "beta_default",
+          "provider": "groq",
+          "model_id": "openai/gpt-oss-20b",
+          "input_tokens": 1820,
+          "output_tokens": 1556,
+          "total_tokens": 3376,
+          "llm_calls": 1
+        }
+      },
+      "strong_model_alias": "alpha_default",
+      "strong_model_tokens": 2689,
+      "strong_model_calls": 2,
+      "schema_ok": true,
+      "precision": 0.75,
+      "recall": 0.75,
+      "f1": 0.75,
+      "fix_rate": 1.0,
+      "hops": 5,
+      "subtask_count": 2,
+      "error_reason": null,
+      "per_call_usage": [
+        {
+          "agent_id": "alpha",
+          "alias": "alpha_default",
+          "provider": "gemini",
+          "model_id": "gemini-3.8-flash",
+          "intent": "task_planning",
+          "input_tokens": 586,
+          "output_tokens": 300,
+          "total_tokens": 886,
+          "duration_s": 159.773112,
+          "waited_s": 0.0,
+          "error": null
+        },
+        {
+          "agent_id": "alpha",
+          "alias": "alpha_default",
+          "provider": "gemini",
+          "model_id": "gemini-3.8-flash",
+          "intent": "financial_audit",
+          "input_tokens": 1417,
+          "output_tokens": 386,
+          "total_tokens": 1803,
+          "duration_s": 85.032721,
+          "waited_s": 0.0,
+          "error": null
+        },
+        {
+          "agent_id": "beta",
+          "alias": "beta_default",
+          "provider": "groq",
+          "model_id": "openai/gpt-oss-20b",
+          "intent": "ledger_remediation",
+          "input_tokens": 1820,
+          "output_tokens": 1556,
+          "total_tokens": 3376,
+          "duration_s": 2.800149,
+          "waited_s": 0.0,
+          "error": null
+        }
+      ]
+    },
+    {
+      "size": "small",
+      "repeat": 2,
+      "seed": 43,
+      "system": "single_agent",
+      "wall_time_s": 189.896141,
+      "waited_s": 0.0,
+      "active_time_s": 189.896141,
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "total_tokens": 0,
+      "llm_calls": 1,
+      "repairs": 0,
+      "per_model_tokens": {
+        "alpha_default": {
+          "alias": "alpha_default",
+          "provider": "gemini",
+          "model_id": "gemini-3.8-flash",
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "total_tokens": 0,
+          "llm_calls": 1
+        }
+      },
+      "strong_model_alias": "alpha_default",
+      "strong_model_tokens": 0,
+      "strong_model_calls": 1,
+      "schema_ok": false,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0,
+      "fix_rate": 0.0,
+      "hops": null,
+      "subtask_count": null,
+      "error_reason": "rate_limited",
+      "per_call_usage": [
+        {
+          "agent_id": "single_agent",
+          "alias": "alpha_default",
+          "provider": "gemini",
+          "model_id": "gemini-3.8-flash",
+          "intent": "single_agent_audit_and_mitigate",
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "total_tokens": 0,
+          "duration_s": 189.887986,
+          "waited_s": 0.0,
+          "error": "RateLimited: Gemini rate limit exceeded: You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. \n* Quota exceeded for metric: generativelanguage.googleapis.com/generate_content_free_tier_requests, limit: 20, model: gemini-3.8-flash, description: Generate content requests per day limit exceeded on Free Tier. See https://aistudio.google.com/docs/rate-limits.\nPlease retry in 18h9m45.810677505s."
+        }
+      ]
+    },
+    {
+      "size": "small",
+      "repeat": 2,
+      "seed": 43,
+      "system": "multi_agent",
+      "wall_time_s": 116.33963,
+      "waited_s": 0.0,
+      "active_time_s": 116.33963,
+      "input_tokens": 3809,
+      "output_tokens": 2540,
+      "total_tokens": 6349,
+      "llm_calls": 3,
+      "repairs": 0,
+      "per_model_tokens": {
+        "alpha_default": {
+          "alias": "alpha_default",
+          "provider": "gemini",
+          "model_id": "gemini-3.8-flash",
+          "input_tokens": 2005,
+          "output_tokens": 636,
+          "total_tokens": 2641,
+          "llm_calls": 2
+        },
+        "beta_default": {
+          "alias": "beta_default",
+          "provider": "groq",
+          "model_id": "openai/gpt-oss-20b",
+          "input_tokens": 1804,
+          "output_tokens": 1904,
+          "total_tokens": 3708,
+          "llm_calls": 1
+        }
+      },
+      "strong_model_alias": "alpha_default",
+      "strong_model_tokens": 2641,
+      "strong_model_calls": 2,
+      "schema_ok": true,
+      "precision": 0.75,
+      "recall": 0.75,
+      "f1": 0.75,
+      "fix_rate": 1.0,
+      "hops": 5,
+      "subtask_count": 2,
+      "error_reason": null,
+      "per_call_usage": [
+        {
+          "agent_id": "alpha",
+          "alias": "alpha_default",
+          "provider": "gemini",
+          "model_id": "gemini-3.8-flash",
+          "intent": "task_planning",
+          "input_tokens": 586,
+          "output_tokens": 297,
+          "total_tokens": 883,
+          "duration_s": 49.259222,
+          "waited_s": 0.0,
+          "error": null
+        },
+        {
+          "agent_id": "alpha",
+          "alias": "alpha_default",
+          "provider": "gemini",
+          "model_id": "gemini-3.8-flash",
+          "intent": "financial_audit",
+          "input_tokens": 1419,
+          "output_tokens": 339,
+          "total_tokens": 1758,
+          "duration_s": 63.393328,
+          "waited_s": 0.0,
+          "error": null
+        },
+        {
+          "agent_id": "beta",
+          "alias": "beta_default",
+          "provider": "groq",
+          "model_id": "openai/gpt-oss-20b",
+          "intent": "ledger_remediation",
+          "input_tokens": 1804,
+          "output_tokens": 1904,
+          "total_tokens": 3708,
+          "duration_s": 3.402851,
+          "waited_s": 0.0,
+          "error": null
+        }
+      ]
+    },
+    {
+      "size": "small",
+      "repeat": 3,
+      "seed": 44,
+      "system": "single_agent",
+      "wall_time_s": 40.351033,
+      "waited_s": 0.0,
+      "active_time_s": 40.351033,
+      "input_tokens": 2027,
+      "output_tokens": 1765,
+      "total_tokens": 3792,
+      "llm_calls": 1,
+      "repairs": 0,
+      "per_model_tokens": {
+        "alpha_default": {
+          "alias": "alpha_default",
+          "provider": "gemini",
+          "model_id": "gemini-3.8-flash",
+          "input_tokens": 2027,
+          "output_tokens": 1765,
+          "total_tokens": 3792,
+          "llm_calls": 1
+        }
+      },
+      "strong_model_alias": "alpha_default",
+      "strong_model_tokens": 3792,
+      "strong_model_calls": 1,
+      "schema_ok": true,
+      "precision": 0.5,
+      "recall": 0.5,
+      "f1": 0.5,
+      "fix_rate": 0.75,
+      "hops": null,
+      "subtask_count": null,
+      "error_reason": null,
+      "per_call_usage": [
+        {
+          "agent_id": "single_agent",
+          "alias": "alpha_default",
+          "provider": "gemini",
+          "model_id": "gemini-3.8-flash",
+          "intent": "single_agent_audit_and_mitigate",
+          "input_tokens": 2027,
+          "output_tokens": 1765,
+          "total_tokens": 3792,
+          "duration_s": 40.092658,
+          "waited_s": 0.0,
+          "error": null
+        }
+      ]
+    },
+    {
+      "size": "small",
+      "repeat": 3,
+      "seed": 44,
+      "system": "multi_agent",
+      "wall_time_s": 16.227694,
+      "waited_s": 0.0,
+      "active_time_s": 16.227694,
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "total_tokens": 0,
+      "llm_calls": 1,
+      "repairs": 0,
+      "per_model_tokens": {
+        "alpha_default": {
+          "alias": "alpha_default",
+          "provider": "gemini",
+          "model_id": "gemini-3.8-flash",
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "total_tokens": 0,
+          "llm_calls": 1
+        }
+      },
+      "strong_model_alias": "alpha_default",
+      "strong_model_tokens": 0,
+      "strong_model_calls": 1,
+      "schema_ok": false,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0,
+      "fix_rate": 0.0,
+      "hops": 0,
+      "subtask_count": 0,
+      "error_reason": "rate_limited",
+      "per_call_usage": [
+        {
+          "agent_id": "alpha",
+          "alias": "alpha_default",
+          "provider": "gemini",
+          "model_id": "gemini-3.8-flash",
+          "intent": "task_planning",
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "total_tokens": 0,
+          "duration_s": 16.218295,
+          "waited_s": 0.0,
+          "error": "RateLimited: Gemini rate limit exceeded: You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. \n* Quota exceeded for metric: generativelanguage.googleapis.com/generate_content_free_tier_requests, limit: 20, model: gemini-3.8-flash, description: Generate content requests per day limit exceeded on Free Tier. See https://aistudio.google.com/docs/rate-limits.\nPlease retry in 18h6m53.062901489s."
+        }
+      ]
+    },
+    {
+      "size": "medium",
+      "repeat": 1,
+      "seed": 42,
+      "system": "single_agent",
+      "wall_time_s": 45.556682,
+      "waited_s": 0.0,
+      "active_time_s": 45.556682,
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "total_tokens": 0,
+      "llm_calls": 1,
+      "repairs": 0,
+      "per_model_tokens": {
+        "alpha_default": {
+          "alias": "alpha_default",
+          "provider": "gemini",
+          "model_id": "gemini-3.8-flash",
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "total_tokens": 0,
+          "llm_calls": 1
+        }
+      },
+      "strong_model_alias": "alpha_default",
+      "strong_model_tokens": 0,
+      "strong_model_calls": 1,
+      "schema_ok": false,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0,
+      "fix_rate": 0.0,
+      "hops": null,
+      "subtask_count": null,
+      "error_reason": "rate_limited",
+      "per_call_usage": [
+        {
+          "agent_id": "single_agent",
+          "alias": "alpha_default",
+          "provider": "gemini",
+          "model_id": "gemini-3.8-flash",
+          "intent": "single_agent_audit_and_mitigate",
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "total_tokens": 0,
+          "duration_s": 45.544676,
+          "waited_s": 0.0,
+          "error": "RateLimited: Gemini rate limit exceeded: You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. \n* Quota exceeded for metric: generativelanguage.googleapis.com/generate_content_free_tier_requests, limit: 20, model: gemini-3.8-flash, description: Generate content requests per day limit exceeded on Free Tier. See https://aistudio.google.com/docs/rate-limits.\nPlease retry in 18h6m20.524278939s."
+        }
+      ]
+    },
+    {
+      "size": "medium",
+      "repeat": 1,
+      "seed": 42,
+      "system": "multi_agent",
+      "wall_time_s": 11.236201,
+      "waited_s": 0.0,
+      "active_time_s": 11.236201,
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "total_tokens": 0,
+      "llm_calls": 1,
+      "repairs": 0,
+      "per_model_tokens": {
+        "alpha_default": {
+          "alias": "alpha_default",
+          "provider": "gemini",
+          "model_id": "gemini-3.8-flash",
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "total_tokens": 0,
+          "llm_calls": 1
+        }
+      },
+      "strong_model_alias": "alpha_default",
+      "strong_model_tokens": 0,
+      "strong_model_calls": 1,
+      "schema_ok": false,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0,
+      "fix_rate": 0.0,
+      "hops": 0,
+      "subtask_count": 0,
+      "error_reason": "rate_limited",
+      "per_call_usage": [
+        {
+          "agent_id": "alpha",
+          "alias": "alpha_default",
+          "provider": "gemini",
+          "model_id": "gemini-3.8-flash",
+          "intent": "task_planning",
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "total_tokens": 0,
+          "duration_s": 11.226245,
+          "waited_s": 0.0,
+          "error": "RateLimited: Gemini rate limit exceeded: You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. \n* Quota exceeded for metric: generativelanguage.googleapis.com/generate_content_free_tier_requests, limit: 20, model: gemini-3.8-flash, description: Generate content requests per day limit exceeded on Free Tier. See https://aistudio.google.com/docs/rate-limits.\nPlease retry in 18h5m55.703921747s."
+        }
+      ]
+    },
+    {
+      "size": "medium",
+      "repeat": 2,
+      "seed": 43,
+      "system": "single_agent",
+      "wall_time_s": 11.103013,
+      "waited_s": 0.0,
+      "active_time_s": 11.103013,
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "total_tokens": 0,
+      "llm_calls": 1,
+      "repairs": 0,
+      "per_model_tokens": {
+        "alpha_default": {
+          "alias": "alpha_default",
+          "provider": "gemini",
+          "model_id": "gemini-3.8-flash",
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "total_tokens": 0,
+          "llm_calls": 1
+        }
+      },
+      "strong_model_alias": "alpha_default",
+      "strong_model_tokens": 0,
+      "strong_model_calls": 1,
+      "schema_ok": false,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0,
+      "fix_rate": 0.0,
+      "hops": null,
+      "subtask_count": null,
+      "error_reason": "rate_limited",
+      "per_call_usage": [
+        {
+          "agent_id": "single_agent",
+          "alias": "alpha_default",
+          "provider": "gemini",
+          "model_id": "gemini-3.8-flash",
+          "intent": "single_agent_audit_and_mitigate",
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "total_tokens": 0,
+          "duration_s": 11.09324,
+          "waited_s": 0.0,
+          "error": "RateLimited: Gemini rate limit exceeded: You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. \n* Quota exceeded for metric: generativelanguage.googleapis.com/generate_content_free_tier_requests, limit: 20, model: gemini-3.8-flash, description: Generate content requests per day limit exceeded on Free Tier. See https://aistudio.google.com/docs/rate-limits.\nPlease retry in 18h5m44.61315131s."
+        }
+      ]
+    },
+    {
+      "size": "medium",
+      "repeat": 2,
+      "seed": 43,
+      "system": "multi_agent",
+      "wall_time_s": 10.748493,
+      "waited_s": 0.0,
+      "active_time_s": 10.748493,
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "total_tokens": 0,
+      "llm_calls": 1,
+      "repairs": 0,
+      "per_model_tokens": {
+        "alpha_default": {
+          "alias": "alpha_default",
+          "provider": "gemini",
+          "model_id": "gemini-3.8-flash",
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "total_tokens": 0,
+          "llm_calls": 1
+        }
+      },
+      "strong_model_alias": "alpha_default",
+      "strong_model_tokens": 0,
+      "strong_model_calls": 1,
+      "schema_ok": false,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0,
+      "fix_rate": 0.0,
+      "hops": 0,
+      "subtask_count": 0,
+      "error_reason": "rate_limited",
+      "per_call_usage": [
+        {
+          "agent_id": "alpha",
+          "alias": "alpha_default",
+          "provider": "gemini",
+          "model_id": "gemini-3.8-flash",
+          "intent": "task_planning",
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "total_tokens": 0,
+          "duration_s": 10.738413,
+          "waited_s": 0.0,
+          "error": "RateLimited: Gemini rate limit exceeded: You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. \n* Quota exceeded for metric: generativelanguage.googleapis.com/generate_content_free_tier_requests, limit: 20, model: gemini-3.8-flash, description: Generate content requests per day limit exceeded on Free Tier. See https://aistudio.google.com/docs/rate-limits.\nPlease retry in 18h5m33.703077109s."
+        }
+      ]
+    },
+    {
+      "size": "medium",
+      "repeat": 3,
+      "seed": 44,
+      "system": "single_agent",
+      "wall_time_s": 10.983376,
+      "waited_s": 0.0,
+      "active_time_s": 10.983376,
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "total_tokens": 0,
+      "llm_calls": 1,
+      "repairs": 0,
+      "per_model_tokens": {
+        "alpha_default": {
+          "alias": "alpha_default",
+          "provider": "gemini",
+          "model_id": "gemini-3.8-flash",
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "total_tokens": 0,
+          "llm_calls": 1
+        }
+      },
+      "strong_model_alias": "alpha_default",
+      "strong_model_tokens": 0,
+      "strong_model_calls": 1,
+      "schema_ok": false,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0,
+      "fix_rate": 0.0,
+      "hops": null,
+      "subtask_count": null,
+      "error_reason": "rate_limited",
+      "per_call_usage": [
+        {
+          "agent_id": "single_agent",
+          "alias": "alpha_default",
+          "provider": "gemini",
+          "model_id": "gemini-3.8-flash",
+          "intent": "single_agent_audit_and_mitigate",
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "total_tokens": 0,
+          "duration_s": 10.970903,
+          "waited_s": 0.0,
+          "error": "RateLimited: Gemini rate limit exceeded: You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. \n* Quota exceeded for metric: generativelanguage.googleapis.com/generate_content_free_tier_requests, limit: 20, model: gemini-3.8-flash, description: Generate content requests per day limit exceeded on Free Tier. See https://aistudio.google.com/docs/rate-limits.\nPlease retry in 18h5m22.745848347s."
+        }
+      ]
+    },
+    {
+      "size": "medium",
+      "repeat": 3,
+      "seed": 44,
+      "system": "multi_agent",
+      "wall_time_s": 11.56605,
+      "waited_s": 0.0,
+      "active_time_s": 11.56605,
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "total_tokens": 0,
+      "llm_calls": 1,
+      "repairs": 0,
+      "per_model_tokens": {
+        "alpha_default": {
+          "alias": "alpha_default",
+          "provider": "gemini",
+          "model_id": "gemini-3.8-flash",
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "total_tokens": 0,
+          "llm_calls": 1
+        }
+      },
+      "strong_model_alias": "alpha_default",
+      "strong_model_tokens": 0,
+      "strong_model_calls": 1,
+      "schema_ok": false,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0,
+      "fix_rate": 0.0,
+      "hops": 0,
+      "subtask_count": 0,
+      "error_reason": "rate_limited",
+      "per_call_usage": [
+        {
+          "agent_id": "alpha",
+          "alias": "alpha_default",
+          "provider": "gemini",
+          "model_id": "gemini-3.8-flash",
+          "intent": "task_planning",
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "total_tokens": 0,
+          "duration_s": 11.55666,
+          "waited_s": 0.0,
+          "error": "RateLimited: Gemini rate limit exceeded: You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. \n* Quota exceeded for metric: generativelanguage.googleapis.com/generate_content_free_tier_requests, limit: 20, model: gemini-3.8-flash, description: Generate content requests per day limit exceeded on Free Tier. See https://aistudio.google.com/docs/rate-limits.\nPlease retry in 18h5m11.014713893s."
+        }
+      ]
+    },
+    {
+      "size": "large",
+      "repeat": 1,
+      "seed": 42,
+      "system": "single_agent",
+      "wall_time_s": 11.448682,
+      "waited_s": 0.0,
+      "active_time_s": 11.448682,
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "total_tokens": 0,
+      "llm_calls": 1,
+      "repairs": 0,
+      "per_model_tokens": {
+        "alpha_default": {
+          "alias": "alpha_default",
+          "provider": "gemini",
+          "model_id": "gemini-3.8-flash",
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "total_tokens": 0,
+          "llm_calls": 1
+        }
+      },
+      "strong_model_alias": "alpha_default",
+      "strong_model_tokens": 0,
+      "strong_model_calls": 1,
+      "schema_ok": false,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0,
+      "fix_rate": 0.0,
+      "hops": null,
+      "subtask_count": null,
+      "error_reason": "rate_limited",
+      "per_call_usage": [
+        {
+          "agent_id": "single_agent",
+          "alias": "alpha_default",
+          "provider": "gemini",
+          "model_id": "gemini-3.8-flash",
+          "intent": "single_agent_audit_and_mitigate",
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "total_tokens": 0,
+          "duration_s": 11.434952,
+          "waited_s": 0.0,
+          "error": "RateLimited: Gemini rate limit exceeded: You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. \n* Quota exceeded for metric: generativelanguage.googleapis.com/generate_content_free_tier_requests, limit: 20, model: gemini-3.8-flash, description: Generate content requests per day limit exceeded on Free Tier. See https://aistudio.google.com/docs/rate-limits.\nPlease retry in 18h4m59.733531973s."
+        }
+      ]
+    },
+    {
+      "size": "large",
+      "repeat": 1,
+      "seed": 42,
+      "system": "multi_agent",
+      "wall_time_s": 10.136821,
+      "waited_s": 0.0,
+      "active_time_s": 10.136821,
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "total_tokens": 0,
+      "llm_calls": 1,
+      "repairs": 0,
+      "per_model_tokens": {
+        "alpha_default": {
+          "alias": "alpha_default",
+          "provider": "gemini",
+          "model_id": "gemini-3.8-flash",
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "total_tokens": 0,
+          "llm_calls": 1
+        }
+      },
+      "strong_model_alias": "alpha_default",
+      "strong_model_tokens": 0,
+      "strong_model_calls": 1,
+      "schema_ok": false,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0,
+      "fix_rate": 0.0,
+      "hops": 0,
+      "subtask_count": 0,
+      "error_reason": "rate_limited",
+      "per_call_usage": [
+        {
+          "agent_id": "alpha",
+          "alias": "alpha_default",
+          "provider": "gemini",
+          "model_id": "gemini-3.8-flash",
+          "intent": "task_planning",
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "total_tokens": 0,
+          "duration_s": 10.120331,
+          "waited_s": 0.0,
+          "error": "RateLimited: Gemini rate limit exceeded: You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. \n* Quota exceeded for metric: generativelanguage.googleapis.com/generate_content_free_tier_requests, limit: 20, model: gemini-3.8-flash, description: Generate content requests per day limit exceeded on Free Tier. See https://aistudio.google.com/docs/rate-limits.\nPlease retry in 18h4m49.258746398s."
+        }
+      ]
+    },
+    {
+      "size": "large",
+      "repeat": 2,
+      "seed": 43,
+      "system": "single_agent",
+      "wall_time_s": 10.736191,
+      "waited_s": 0.0,
+      "active_time_s": 10.736191,
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "total_tokens": 0,
+      "llm_calls": 1,
+      "repairs": 0,
+      "per_model_tokens": {
+        "alpha_default": {
+          "alias": "alpha_default",
+          "provider": "gemini",
+          "model_id": "gemini-3.8-flash",
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "total_tokens": 0,
+          "llm_calls": 1
+        }
+      },
+      "strong_model_alias": "alpha_default",
+      "strong_model_tokens": 0,
+      "strong_model_calls": 1,
+      "schema_ok": false,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0,
+      "fix_rate": 0.0,
+      "hops": null,
+      "subtask_count": null,
+      "error_reason": "rate_limited",
+      "per_call_usage": [
+        {
+          "agent_id": "single_agent",
+          "alias": "alpha_default",
+          "provider": "gemini",
+          "model_id": "gemini-3.8-flash",
+          "intent": "single_agent_audit_and_mitigate",
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "total_tokens": 0,
+          "duration_s": 10.725531,
+          "waited_s": 0.0,
+          "error": "RateLimited: Gemini rate limit exceeded: You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. \n* Quota exceeded for metric: generativelanguage.googleapis.com/generate_content_free_tier_requests, limit: 20, model: gemini-3.8-flash, description: Generate content requests per day limit exceeded on Free Tier. See https://aistudio.google.com/docs/rate-limits.\nPlease retry in 18h4m38.563154875s."
+        }
+      ]
+    },
+    {
+      "size": "large",
+      "repeat": 2,
+      "seed": 43,
+      "system": "multi_agent",
+      "wall_time_s": 10.821724,
+      "waited_s": 0.0,
+      "active_time_s": 10.821724,
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "total_tokens": 0,
+      "llm_calls": 1,
+      "repairs": 0,
+      "per_model_tokens": {
+        "alpha_default": {
+          "alias": "alpha_default",
+          "provider": "gemini",
+          "model_id": "gemini-3.8-flash",
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "total_tokens": 0,
+          "llm_calls": 1
+        }
+      },
+      "strong_model_alias": "alpha_default",
+      "strong_model_tokens": 0,
+      "strong_model_calls": 1,
+      "schema_ok": false,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0,
+      "fix_rate": 0.0,
+      "hops": 0,
+      "subtask_count": 0,
+      "error_reason": "rate_limited",
+      "per_call_usage": [
+        {
+          "agent_id": "alpha",
+          "alias": "alpha_default",
+          "provider": "gemini",
+          "model_id": "gemini-3.8-flash",
+          "intent": "task_planning",
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "total_tokens": 0,
+          "duration_s": 10.805397,
+          "waited_s": 0.0,
+          "error": "RateLimited: Gemini rate limit exceeded: You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. \n* Quota exceeded for metric: generativelanguage.googleapis.com/generate_content_free_tier_requests, limit: 20, model: gemini-3.8-flash, description: Generate content requests per day limit exceeded on Free Tier. See https://aistudio.google.com/docs/rate-limits.\nPlease retry in 18h4m27.566149643s."
+        }
+      ]
+    },
+    {
+      "size": "large",
+      "repeat": 3,
+      "seed": 44,
+      "system": "single_agent",
+      "wall_time_s": 11.628309,
+      "waited_s": 0.0,
+      "active_time_s": 11.628309,
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "total_tokens": 0,
+      "llm_calls": 1,
+      "repairs": 0,
+      "per_model_tokens": {
+        "alpha_default": {
+          "alias": "alpha_default",
+          "provider": "gemini",
+          "model_id": "gemini-3.8-flash",
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "total_tokens": 0,
+          "llm_calls": 1
+        }
+      },
+      "strong_model_alias": "alpha_default",
+      "strong_model_tokens": 0,
+      "strong_model_calls": 1,
+      "schema_ok": false,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0,
+      "fix_rate": 0.0,
+      "hops": null,
+      "subtask_count": null,
+      "error_reason": "rate_limited",
+      "per_call_usage": [
+        {
+          "agent_id": "single_agent",
+          "alias": "alpha_default",
+          "provider": "gemini",
+          "model_id": "gemini-3.8-flash",
+          "intent": "single_agent_audit_and_mitigate",
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "total_tokens": 0,
+          "duration_s": 11.617606,
+          "waited_s": 0.0,
+          "error": "RateLimited: Gemini rate limit exceeded: You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. \n* Quota exceeded for metric: generativelanguage.googleapis.com/generate_content_free_tier_requests, limit: 20, model: gemini-3.8-flash, description: Generate content requests per day limit exceeded on Free Tier. See https://aistudio.google.com/docs/rate-limits.\nPlease retry in 18h4m15.87211186s."
+        }
+      ]
+    },
+    {
+      "size": "large",
+      "repeat": 3,
+      "seed": 44,
+      "system": "multi_agent",
+      "wall_time_s": 10.973882,
+      "waited_s": 0.0,
+      "active_time_s": 10.973882,
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "total_tokens": 0,
+      "llm_calls": 1,
+      "repairs": 0,
+      "per_model_tokens": {
+        "alpha_default": {
+          "alias": "alpha_default",
+          "provider": "gemini",
+          "model_id": "gemini-3.8-flash",
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "total_tokens": 0,
+          "llm_calls": 1
+        }
+      },
+      "strong_model_alias": "alpha_default",
+      "strong_model_tokens": 0,
+      "strong_model_calls": 1,
+      "schema_ok": false,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0,
+      "fix_rate": 0.0,
+      "hops": 0,
+      "subtask_count": 0,
+      "error_reason": "rate_limited",
+      "per_call_usage": [
+        {
+          "agent_id": "alpha",
+          "alias": "alpha_default",
+          "provider": "gemini",
+          "model_id": "gemini-3.8-flash",
+          "intent": "task_planning",
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "total_tokens": 0,
+          "duration_s": 10.961498,
+          "waited_s": 0.0,
+          "error": "RateLimited: Gemini rate limit exceeded: You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. \n* Quota exceeded for metric: generativelanguage.googleapis.com/generate_content_free_tier_requests, limit: 20, model: gemini-3.8-flash, description: Generate content requests per day limit exceeded on Free Tier. See https://aistudio.google.com/docs/rate-limits.\nPlease retry in 18h4m4.794703361s."
+        }
+      ]
+    }
+  ]
+}

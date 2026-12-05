@@ -1,0 +1,51 @@
+is_dry_run,banner,size,system,runs,completed_runs,aggregation_scope,schema_ok_rate,failures,metric,mean,min,max,error_reasons
+False,,small,single_agent,3,1,completed_only,0.3333,2,active_time_s,40.351033,40.351033,40.351033,ProviderError: Gemini API error (503): This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later.; rate_limited
+False,,small,single_agent,3,1,completed_only,0.3333,2,wall_time_s,40.351033,40.351033,40.351033,ProviderError: Gemini API error (503): This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later.; rate_limited
+False,,small,single_agent,3,1,completed_only,0.3333,2,waited_s,0.0,0.0,0.0,ProviderError: Gemini API error (503): This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later.; rate_limited
+False,,small,single_agent,3,1,completed_only,0.3333,2,input_tokens,2027.0,2027.0,2027.0,ProviderError: Gemini API error (503): This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later.; rate_limited
+False,,small,single_agent,3,1,completed_only,0.3333,2,output_tokens,1765.0,1765.0,1765.0,ProviderError: Gemini API error (503): This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later.; rate_limited
+False,,small,single_agent,3,1,completed_only,0.3333,2,total_tokens,3792.0,3792.0,3792.0,ProviderError: Gemini API error (503): This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later.; rate_limited
+False,,small,single_agent,3,1,completed_only,0.3333,2,strong_model_tokens,3792.0,3792.0,3792.0,ProviderError: Gemini API error (503): This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later.; rate_limited
+False,,small,single_agent,3,1,completed_only,0.3333,2,strong_model_calls,1.0,1.0,1.0,ProviderError: Gemini API error (503): This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later.; rate_limited
+False,,small,single_agent,3,1,completed_only,0.3333,2,estimated_cost_usd,0.008139,0.008139,0.008139,ProviderError: Gemini API error (503): This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later.; rate_limited
+False,,small,single_agent,3,1,completed_only,0.3333,2,fast_model_offload_pct,0.0,0.0,0.0,ProviderError: Gemini API error (503): This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later.; rate_limited
+False,,small,single_agent,3,1,completed_only,0.3333,2,llm_calls,1.0,1.0,1.0,ProviderError: Gemini API error (503): This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later.; rate_limited
+False,,small,single_agent,3,1,completed_only,0.3333,2,repairs,0.0,0.0,0.0,ProviderError: Gemini API error (503): This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later.; rate_limited
+False,,small,single_agent,3,1,all_attempted,0.3333,2,precision,0.166667,0.0,0.5,ProviderError: Gemini API error (503): This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later.; rate_limited
+False,,small,single_agent,3,1,all_attempted,0.3333,2,recall,0.166667,0.0,0.5,ProviderError: Gemini API error (503): This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later.; rate_limited
+False,,small,single_agent,3,1,all_attempted,0.3333,2,f1,0.166667,0.0,0.5,ProviderError: Gemini API error (503): This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later.; rate_limited
+False,,small,single_agent,3,1,all_attempted,0.3333,2,fix_rate,0.25,0.0,0.75,ProviderError: Gemini API error (503): This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later.; rate_limited
+False,,small,multi_agent,3,2,completed_only,0.6667,1,active_time_s,182.112067,116.33963,247.884505,rate_limited
+False,,small,multi_agent,3,2,completed_only,0.6667,1,wall_time_s,182.112067,116.33963,247.884505,rate_limited
+False,,small,multi_agent,3,2,completed_only,0.6667,1,waited_s,0.0,0.0,0.0,rate_limited
+False,,small,multi_agent,3,2,completed_only,0.6667,1,input_tokens,3816.0,3809.0,3823.0,rate_limited
+False,,small,multi_agent,3,2,completed_only,0.6667,1,output_tokens,2391.0,2242.0,2540.0,rate_limited
+False,,small,multi_agent,3,2,completed_only,0.6667,1,total_tokens,6207.0,6065.0,6349.0,rate_limited
+False,,small,multi_agent,3,2,completed_only,0.6667,1,strong_model_tokens,2665.0,2641.0,2689.0,rate_limited
+False,,small,multi_agent,3,2,completed_only,0.6667,1,strong_model_calls,2.0,2.0,2.0,rate_limited
+False,,small,multi_agent,3,2,completed_only,0.6667,1,estimated_cost_usd,0.004913,0.004881,0.004944,rate_limited
+False,,small,multi_agent,3,2,completed_only,0.6667,1,fast_model_offload_pct,57.03325,55.6636,58.4029,rate_limited
+False,,small,multi_agent,3,2,completed_only,0.6667,1,llm_calls,3.0,3.0,3.0,rate_limited
+False,,small,multi_agent,3,2,completed_only,0.6667,1,repairs,0.0,0.0,0.0,rate_limited
+False,,small,multi_agent,3,2,all_attempted,0.6667,1,precision,0.5,0.0,0.75,rate_limited
+False,,small,multi_agent,3,2,all_attempted,0.6667,1,recall,0.5,0.0,0.75,rate_limited
+False,,small,multi_agent,3,2,all_attempted,0.6667,1,f1,0.5,0.0,0.75,rate_limited
+False,,small,multi_agent,3,2,all_attempted,0.6667,1,fix_rate,0.666667,0.0,1.0,rate_limited
+False,,small,multi_agent,3,2,completed_only,0.6667,1,hops,5.0,5.0,5.0,rate_limited
+False,,small,multi_agent,3,2,completed_only,0.6667,1,subtask_count,2.0,2.0,2.0,rate_limited
+False,,medium,single_agent,3,0,all_attempted,0.0,3,precision,0.0,0.0,0.0,rate_limited; rate_limited; rate_limited
+False,,medium,single_agent,3,0,all_attempted,0.0,3,recall,0.0,0.0,0.0,rate_limited; rate_limited; rate_limited
+False,,medium,single_agent,3,0,all_attempted,0.0,3,f1,0.0,0.0,0.0,rate_limited; rate_limited; rate_limited
+False,,medium,single_agent,3,0,all_attempted,0.0,3,fix_rate,0.0,0.0,0.0,rate_limited; rate_limited; rate_limited
+False,,medium,multi_agent,3,0,all_attempted,0.0,3,precision,0.0,0.0,0.0,rate_limited; rate_limited; rate_limited
+False,,medium,multi_agent,3,0,all_attempted,0.0,3,recall,0.0,0.0,0.0,rate_limited; rate_limited; rate_limited
+False,,medium,multi_agent,3,0,all_attempted,0.0,3,f1,0.0,0.0,0.0,rate_limited; rate_limited; rate_limited
+False,,medium,multi_agent,3,0,all_attempted,0.0,3,fix_rate,0.0,0.0,0.0,rate_limited; rate_limited; rate_limited
+False,,large,single_agent,3,0,all_attempted,0.0,3,precision,0.0,0.0,0.0,rate_limited; rate_limited; rate_limited
+False,,large,single_agent,3,0,all_attempted,0.0,3,recall,0.0,0.0,0.0,rate_limited; rate_limited; rate_limited
+False,,large,single_agent,3,0,all_attempted,0.0,3,f1,0.0,0.0,0.0,rate_limited; rate_limited; rate_limited
+False,,large,single_agent,3,0,all_attempted,0.0,3,fix_rate,0.0,0.0,0.0,rate_limited; rate_limited; rate_limited
+False,,large,multi_agent,3,0,all_attempted,0.0,3,precision,0.0,0.0,0.0,rate_limited; rate_limited; rate_limited
+False,,large,multi_agent,3,0,all_attempted,0.0,3,recall,0.0,0.0,0.0,rate_limited; rate_limited; rate_limited
+False,,large,multi_agent,3,0,all_attempted,0.0,3,f1,0.0,0.0,0.0,rate_limited; rate_limited; rate_limited
+False,,large,multi_agent,3,0,all_attempted,0.0,3,fix_rate,0.0,0.0,0.0,rate_limited; rate_limited; rate_limited

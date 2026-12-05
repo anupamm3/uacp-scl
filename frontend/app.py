@@ -1,11 +1,12 @@
-"""Streamlit interactive UI for UACP-SCL.
+"""UACP-SCL Streamlit Dashboard: Task Division & Benchmark Comparison.
 
-Features:
-- SCL Playground: edit contracts, inspect AST and diagnostics, view multi-provider
-  compilation side-by-side, and run evaluation.
-- Agent Pipeline: trigger live runs, offline replay, or loop demo; inspect timeline,
-  Whiteboard state, hop counter, and metrics.
-- About: architectural overview and Mermaid diagrams for UACP-SCL.
+Single-page, one-task-box, three-tab interface:
+1. Run a task: 4-stage live progress (Plan, Assign, Execute, Merge), difficulty
+   adjustments (1-5), candidate selection rationale, hop counter/timeline,
+   merged output, and per-agent metrics.
+2. Multi-agent vs single-agent: Benchmark metrics, st.bar_chart plots, computed
+   verdict from uacp.benchmark.report, and confirmed 1-run live comparison.
+3. How it works: Pipeline flow and 1-5 difficulty rubric from config.
 
 Usage:
     streamlit run frontend/app.py
@@ -17,612 +18,921 @@ from __future__ import annotations
 
 import asyncio
 import concurrent.futures
-import json
-import os
+import queue
 import sys
-import tempfile
 from pathlib import Path
 from typing import Any
 
-import streamlit as st
+import streamlit as st  # type: ignore[import-not-found]
 
-# Ensure repository root is on sys.path
 root_dir = Path(__file__).resolve().parent.parent
 if str(root_dir) not in sys.path:
     sys.path.insert(0, str(root_dir))
 
 from frontend.helpers import (
-    calculate_trace_summary,
-    compile_for_providers,
-    detect_environment_mode,
-    format_metrics_summary,
-    format_quota_progress,
-    format_spans_for_tree,
-    format_trace_timeline,
-    format_whiteboard_state,
-    parse_and_validate_scl,
+    build_benchmark_chart_data,
+    build_benchmark_comparison_rows,
+    build_rubric_table_rows,
+    build_stage_detail_text,
+    estimate_live_comparison_calls,
+    get_benchmark_metadata,
+    get_benchmark_verdict,
+    get_example_tasks,
+    get_live_mode_status,
+    get_registry_agents,
+    load_benchmark_bundle_safe,
+    load_decision_rules,
+    render_agent_card_html,
+    render_stage_status_html,
+    resolve_benchmark_results_path,
+    resolve_repo_path,
+    run_single_live_comparison,
+    run_task_pipeline_stages,
 )
-from uacp.adapters.fake_adapter import FakeAdapter
-from uacp.adapters.registry import load_env
-from uacp.agents.base import Agent
-from uacp.runner.loop_demo import run_loop_demo
-from uacp.runner.validation_challenge import run_validation_challenge
+
+# ── Page Configuration & Light Slate & Indigo Theme CSS ─────────────────────
+
+st.set_page_config(
+    page_title="UACP-SCL Task Division & Benchmark",
+    layout="wide",
+    initial_sidebar_state="expanded",
+)
+
+st.markdown(
+    """
+    <style>
+    /* Executive Light Slate & Indigo palette */
+    .stApp,
+    [data-testid="stAppViewContainer"],
+    [data-testid="stMain"] {
+        background-color: #F8FAFC;
+        color: #0F172A;
+    }
+    [data-testid="stHeader"] {
+        background-color: rgba(248, 250, 252, 0.92);
+        border-bottom: 1px solid #E2E8F0;
+    }
+    [data-testid="stSidebar"],
+    [data-testid="stSidebar"] > div:first-child {
+        background-color: #F1F5F9;
+        color: #0F172A;
+        border-right: 1px solid #E2E8F0;
+    }
+    h1, h2, h3, h4 {
+        color: #0F172A;
+        letter-spacing: -0.01em;
+    }
+    [data-testid="stMarkdownContainer"] p,
+    [data-testid="stMarkdownContainer"] li,
+    [data-testid="stWidgetLabel"] p,
+    [data-testid="stWidgetLabel"] label {
+        color: #0F172A;
+    }
+    [data-testid="stWidgetLabel"] p,
+    [data-testid="stWidgetLabel"] label {
+        font-weight: 600;
+        color: #334155;
+    }
+    [data-testid="stCaptionContainer"] p {
+        color: #475569;
+    }
+
+    /* Inline code & code blocks: clean slate pills instead of dark/green boxes */
+    code,
+    .stMarkdown code,
+    [data-testid="stMarkdownContainer"] code {
+        background-color: #F1F5F9 !important;
+        color: #1E293B !important;
+        border: 1px solid #E2E8F0;
+        border-radius: 5px;
+        padding: 0.1rem 0.35rem;
+        font-size: 0.86em;
+    }
+    pre,
+    [data-testid="stCodeBlock"] {
+        background-color: #F8FAFC !important;
+        color: #0F172A !important;
+        border: 1px solid #E2E8F0 !important;
+        border-radius: 8px !important;
+    }
+
+    /* Crisp white inputs, selects, and text areas with Slate borders & Indigo focus */
+    textarea,
+    input[type="text"],
+    [data-baseweb="textarea"],
+    [data-baseweb="textarea"] > div,
+    [data-baseweb="input"],
+    [data-baseweb="input"] > div,
+    [data-baseweb="base-input"],
+    [data-baseweb="select"] > div {
+        background-color: #FFFFFF !important;
+        color: #0F172A !important;
+        border-color: #CBD5E1 !important;
+        border-radius: 8px !important;
+        box-shadow: none !important;
+    }
+    [data-baseweb="textarea"],
+    [data-baseweb="input"],
+    [data-baseweb="select"] > div {
+        border: 1px solid #CBD5E1 !important;
+    }
+    textarea,
+    input[type="text"],
+    [data-baseweb="select"] span,
+    [data-baseweb="select"] div,
+    [data-baseweb="select"] input {
+        color: #0F172A !important;
+        -webkit-text-fill-color: #0F172A !important;
+    }
+    textarea::placeholder,
+    input::placeholder {
+        color: #64748B !important;
+        -webkit-text-fill-color: #64748B !important;
+    }
+    textarea:focus,
+    [data-baseweb="textarea"]:focus-within,
+    [data-baseweb="input"]:focus-within,
+    [data-baseweb="select"] > div:focus-within {
+        border-color: #2563EB !important;
+        box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.14) !important;
+    }
+    [data-baseweb="select"] svg {
+        fill: #475569 !important;
+        color: #475569 !important;
+    }
+
+    /* High-contrast dropdown popover & listbox options */
+    [data-baseweb="popover"],
+    [data-baseweb="popover"] > div,
+    ul[role="listbox"],
+    [role="listbox"] {
+        background-color: #FFFFFF !important;
+        color: #0F172A !important;
+        border: 1px solid #CBD5E1 !important;
+        border-radius: 8px !important;
+        box-shadow: 0 10px 25px -5px rgba(15, 23, 42, 0.10),
+                    0 4px 10px -4px rgba(15, 23, 42, 0.06) !important;
+    }
+    li[role="option"],
+    [role="option"] {
+        background-color: #FFFFFF !important;
+        color: #0F172A !important;
+    }
+    li[role="option"] *,
+    [role="option"] * {
+        color: inherit !important;
+    }
+    li[role="option"]:hover,
+    [role="option"]:hover,
+    li[role="option"][data-highlighted="true"] {
+        background-color: #EFF6FF !important;
+        color: #0F172A !important;
+    }
+    li[role="option"][aria-selected="true"],
+    [role="option"][aria-selected="true"] {
+        background-color: #DBEAFE !important;
+        color: #1D4ED8 !important;
+        font-weight: 600 !important;
+    }
+
+    /* Primary & secondary buttons */
+    button[kind="primary"],
+    [data-testid="baseButton-primary"],
+    [data-testid="stBaseButton-primary"] {
+        background-color: #2563EB !important;
+        border: 1px solid #2563EB !important;
+        color: #FFFFFF !important;
+        border-radius: 8px !important;
+        font-weight: 600 !important;
+        padding: 0.45rem 1.15rem !important;
+        transition: background-color 0.15s ease, border-color 0.15s ease;
+    }
+    button[kind="primary"] *,
+    [data-testid="baseButton-primary"] *,
+    [data-testid="stBaseButton-primary"] * {
+        color: #FFFFFF !important;
+    }
+    button[kind="primary"]:hover,
+    button[kind="primary"]:focus-visible,
+    [data-testid="baseButton-primary"]:hover,
+    [data-testid="baseButton-primary"]:focus-visible,
+    [data-testid="stBaseButton-primary"]:hover,
+    [data-testid="stBaseButton-primary"]:focus-visible {
+        background-color: #1D4ED8 !important;
+        border-color: #1D4ED8 !important;
+        color: #FFFFFF !important;
+    }
+    button[kind="secondary"],
+    [data-testid="baseButton-secondary"],
+    [data-testid="stBaseButton-secondary"] {
+        background-color: #FFFFFF !important;
+        border: 1px solid #CBD5E1 !important;
+        color: #0F172A !important;
+        border-radius: 8px !important;
+        font-weight: 500 !important;
+    }
+    button[kind="secondary"]:hover,
+    [data-testid="baseButton-secondary"]:hover,
+    [data-testid="stBaseButton-secondary"]:hover {
+        background-color: #F8FAFC !important;
+        border-color: #94A3B8 !important;
+    }
+
+    /* Navigation tabs */
+    [data-baseweb="tab-list"] {
+        border-bottom: 1px solid #E2E8F0;
+        gap: 6px;
+    }
+    button[data-baseweb="tab"] {
+        color: #475569 !important;
+        font-weight: 500 !important;
+        background-color: transparent !important;
+        padding-bottom: 10px !important;
+    }
+    button[data-baseweb="tab"]:hover {
+        color: #1E293B !important;
+    }
+    button[data-baseweb="tab"][aria-selected="true"] {
+        color: #2563EB !important;
+        font-weight: 600 !important;
+    }
+    [data-baseweb="tab-highlight"] {
+        background-color: #2563EB !important;
+        height: 2px !important;
+    }
+
+    /* Metrics, expanders, and circuit-breaker banners */
+    [data-testid="stMetric"] {
+        background-color: #FFFFFF;
+        border: 1px solid #E2E8F0;
+        border-radius: 10px;
+        padding: 14px 16px;
+        box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+    }
+    [data-testid="stMetricLabel"],
+    [data-testid="stMetricLabel"] p {
+        color: #475569 !important;
+        font-size: 0.85rem;
+        font-weight: 600;
+    }
+    [data-testid="stMetricValue"] {
+        color: #0F172A !important;
+        font-weight: 700;
+    }
+    [data-testid="stExpander"] {
+        background-color: #FFFFFF;
+        border: 1px solid #E2E8F0;
+        border-radius: 10px;
+    }
+    .hop-box-ok {
+        border: 1px solid #A7F3D0;
+        border-left: 4px solid #059669;
+        background-color: #ECFDF5;
+        color: #065F46;
+        padding: 10px 14px;
+        border-radius: 8px;
+        font-size: 0.98rem;
+        font-weight: 600;
+        margin-bottom: 10px;
+    }
+    .hop-box-halted {
+        border: 1px solid #FECACA;
+        border-left: 4px solid #DC2626;
+        background-color: #FEF2F2;
+        color: #991B1B;
+        padding: 12px 14px;
+        border-radius: 8px;
+        font-size: 0.98rem;
+        font-weight: 700;
+        margin-bottom: 10px;
+    }
+    </style>
+    """,
+    unsafe_allow_html=True,
+)
 
 
-def run_coro_sync(coro_fn: Any, *args: Any, **kwargs: Any) -> Any:
-    """Execute an async coroutine synchronously in an isolated worker thread."""
+# ── Cached File Loaders ──────────────────────────────────────────────────────
+
+
+def _mtime_ns(rel_path: str) -> int:
+    p = resolve_repo_path(rel_path)
+    return p.stat().st_mtime_ns if p.is_file() else 0
+
+
+@st.cache_data(show_spinner=False)  # type: ignore[untyped-decorator]
+def _cached_decision_rules(_mtime: int) -> tuple[dict[str, Any] | None, str | None]:
+    try:
+        return load_decision_rules(), None
+    except Exception as exc:
+        return None, f"Could not load decision rules config: {exc}"
+
+
+@st.cache_data(show_spinner=False)  # type: ignore[untyped-decorator]
+def _cached_example_tasks(_mtime: int) -> tuple[dict[str, dict[str, Any]] | None, str | None]:
+    try:
+        return get_example_tasks(), None
+    except Exception as exc:
+        return None, f"Could not load example tasks config: {exc}"
+
+
+@st.cache_data(show_spinner=False)  # type: ignore[untyped-decorator]
+def _cached_registry_agents(
+    _models_mtime: int,
+    _bench_mtime: int,
+) -> tuple[list[dict[str, Any]], str | None]:
+    try:
+        return get_registry_agents(), None
+    except Exception as exc:
+        return [], f"Could not load agent registry: {exc}"
+
+
+@st.cache_data(show_spinner=False)  # type: ignore[untyped-decorator]
+def _cached_benchmark_report(
+    file_path: str,
+    _file_mtime: int,
+    pointer_path: str | None,
+) -> dict[str, Any]:
+    bundle, err = load_benchmark_bundle_safe(file_path)
+    if err or bundle is None:
+        return {"ok": False, "error": err or "Unable to parse benchmark results."}
+    try:
+        meta = get_benchmark_metadata(bundle, file_path, pointer_path)
+        verdict = get_benchmark_verdict(bundle)
+        return {
+            "ok": True,
+            "bundle": bundle,
+            "meta": meta,
+            "verdict": verdict,
+        }
+    except Exception as exc:
+        return {"ok": False, "error": f"Failed to build benchmark report: {exc}"}
+
+
+def _run_coro_sync(coro_fn: Any, *args: Any, **kwargs: Any) -> Any:
+    """Execute an async coroutine safely inside a single worker thread."""
     with concurrent.futures.ThreadPoolExecutor(max_workers=1) as executor:
         future = executor.submit(lambda: asyncio.run(coro_fn(*args, **kwargs)))
         return future.result()
 
 
-# ── Page Configuration ───────────────────────────────────────────────────────
+def _render_plan_table(plan_rows: list[dict[str, Any]]) -> None:
+    if not plan_rows:
+        st.info("No subtasks generated.")
+        return
+    st.dataframe(
+        plan_rows,
+        use_container_width=True,
+        hide_index=True,
+        column_config={
+            "AI Difficulty": st.column_config.ProgressColumn(
+                "AI Difficulty",
+                min_value=0,
+                max_value=5,
+                format="%d / 5",
+            ),
+            "Adjusted Difficulty": st.column_config.ProgressColumn(
+                "Adjusted Difficulty",
+                min_value=0,
+                max_value=5,
+                format="%d / 5",
+            ),
+        },
+    )
 
-st.set_page_config(
-    page_title="UACP-SCL Studio",
-    page_icon="🤖",
-    layout="wide",
-    initial_sidebar_state="expanded",
+
+def _render_assignment_table(assignment_rows: list[dict[str, Any]]) -> None:
+    if not assignment_rows:
+        st.info("No agent assignments produced.")
+        return
+    st.dataframe(assignment_rows, use_container_width=True, hide_index=True)
+
+
+def _render_task_results(res: dict[str, Any]) -> None:
+    """Render full results of a completed or halted task-division run."""
+    if not res.get("ok"):
+        st.error(res.get("error", "Task execution failed."))
+        return
+
+    if res.get("error"):
+        st.error(f"Run halted with message: {res['error']}")
+
+    st.subheader("Plan")
+    if res.get("plan_summary"):
+        st.markdown(f"**Summary:** {res['plan_summary']}")
+    _render_plan_table(res.get("plan_rows", []))
+
+    st.subheader("Assignments")
+    _render_assignment_table(res.get("assignment_rows", []))
+
+    st.subheader("Message Timeline & Circuit Breaker")
+    breaker = res.get("breaker_status") or {}
+    hops = breaker.get("current_hop", 0)
+    max_hops = breaker.get("max_hops", 5)
+    if breaker.get("tripped"):
+        reason = breaker.get("halt_reason") or "Hop limit reached"
+        st.markdown(
+            f'<div class="hop-box-halted">'
+            f"Hops: {hops} / {max_hops} — CIRCUIT BREAKER HALTED SESSION: {reason}"
+            f"</div>",
+            unsafe_allow_html=True,
+        )
+    else:
+        st.markdown(
+            f'<div class="hop-box-ok">'
+            f"Hops: {hops} / {max_hops} (Circuit breaker OK)"
+            f"</div>",
+            unsafe_allow_html=True,
+        )
+
+    timeline_rows = res.get("timeline_rows", [])
+    if timeline_rows:
+        st.dataframe(timeline_rows, use_container_width=True, hide_index=True)
+    else:
+        st.info("No protocol messages recorded.")
+
+    st.subheader("Merged Result")
+    st.markdown(res.get("merged_output", ""))
+
+    st.subheader("Run Metrics")
+    cards = res.get("metric_cards") or {}
+    c1, c2, c3, c4, c5 = st.columns(5)
+    c1.metric("Total Time (s)", f"{cards.get('total_time_s', 0.0):.3f}")
+    c2.metric("Total Tokens", f"{cards.get('total_tokens', 0):,}")
+    c3.metric("LLM Calls", str(cards.get("llm_calls", 0)))
+    c4.metric("Repairs", str(cards.get("repairs", 0)))
+    c5.metric(
+        "Hops",
+        f"{cards.get('hops', 0)} / {cards.get('max_hops', 5)}",
+        delta="HALTED" if cards.get("halted") else None,
+        delta_color="inverse" if cards.get("halted") else "off",
+    )
+
+    st.markdown("**Per-Agent Breakdown**")
+    per_agent = res.get("per_agent_rows", [])
+    if per_agent:
+        st.dataframe(per_agent, use_container_width=True, hide_index=True)
+
+
+# ── Load Shared Config ───────────────────────────────────────────────────────
+
+rules_data, rules_err = _cached_decision_rules(_mtime_ns("config/decision_rules.yaml"))
+examples_data, examples_err = _cached_example_tasks(_mtime_ns("config/benchmark.yaml"))
+registry_agents, registry_err = _cached_registry_agents(
+    _mtime_ns("config/models.yaml"),
+    _mtime_ns("config/benchmark.yaml"),
 )
+live_status = get_live_mode_status(reload_env=True)
 
-# Centralized environment load (strictly does not print or display credentials)
-load_env()
-mode = detect_environment_mode()
 
-# Top Mode Banner
-if mode == "live":
-    st.success(
-        "🟢 Mode: **Live** (Provider credentials detected). Live runs will invoke configured APIs."
+# ── Sidebar ──────────────────────────────────────────────────────────────────
+
+st.sidebar.title("UACP-SCL Controls")
+
+mode_options = ["Replay recorded run", "Live"]
+if live_status["live_available"]:
+    selected_mode_label = st.sidebar.radio(
+        "Execution mode",
+        mode_options,
+        index=0,
     )
 else:
-    st.info(
-        "🟡 Mode: **Replay / Offline** (No provider keys set). "
-        "Runs use pre-recorded artifacts and deterministic mocks."
+    selected_mode_label = st.sidebar.radio(
+        "Execution mode",
+        mode_options,
+        index=0,
+        disabled=True,
     )
+    st.sidebar.warning(live_status["message"])
 
-# Sidebar Navigation
-st.sidebar.title("🤖 UACP-SCL")
-page = st.sidebar.radio(
-    "Navigation",
-    ["SCL Playground", "Agent Pipeline", "Trace", "About"],
+active_mode = (
+    "live"
+    if (selected_mode_label == "Live" and live_status["live_available"])
+    else "replay"
 )
+if active_mode == "replay":
+    st.sidebar.caption("Replay mode active: zero network calls.")
 
 st.sidebar.markdown("---")
-st.sidebar.markdown(f"**Active Mode:** `{mode.upper()}`")
-st.sidebar.caption("Deterministic Multi-Agent Coordination & Semantic Context Layer")
+st.sidebar.subheader("Registered Agents")
+if registry_err:
+    st.sidebar.error(registry_err)
+elif registry_agents:
+    for ag in registry_agents:
+        st.sidebar.markdown(render_agent_card_html(ag), unsafe_allow_html=True)
+else:
+    st.sidebar.info("No agents registered.")
 
-
-# ── Page 1: SCL Playground ──────────────────────────────────────────────────
-
-if page == "SCL Playground":
-    st.title("🧪 SCL Playground")
-    st.caption("Author, lint, compile, and run Semantic Context Layer agent specifications.")
-
-    # Load default contract if available
-    default_scl_path = root_dir / "examples" / "financial_auditor.scl"
-    default_scl_text = ""
-    if default_scl_path.is_file():
-        default_scl_text = default_scl_path.read_text(encoding="utf-8")
+st.sidebar.markdown("---")
+with st.sidebar.expander("Decision rules", expanded=False):
+    if rules_err or rules_data is None:
+        st.error(rules_err or "Decision rules config unavailable.")
     else:
-        default_scl_text = (
-            '<scl version="1">\n'
-            '  <identity profile="auditor">\n'
-            "    You are a forensic financial auditor.\n"
-            "  </identity>\n"
-            '  <variable name="transactions" source="data.records" type="json">\n'
-            "    Transactions:\n"
-            "    {{transactions}}\n"
-            "  </variable>\n"
-            '  <output format="json_schema">\n'
-            "    {\n"
-            '      "type": "object",\n'
-            '      "required": ["audit_passed"],\n'
-            '      "properties": {"audit_passed": {"type": "boolean"}}\n'
-            "    }\n"
-            "  </output>\n"
-            "</scl>"
-        )
-
-    default_runtime_json = json.dumps(
-        {
-            "records": [
-                {"id": "TX-101", "amount": 450000.0, "vendor": "ACME Corp"},
-                {"id": "TX-102", "amount": 1250.0, "vendor": "Office Supplies"},
-            ]
-        },
-        indent=2,
-    )
-
-    col_left, col_right = st.columns([1, 1], gap="medium")
-
-    with col_left:
-        st.subheader("Source Contract & Runtime Data")
-        scl_source = st.text_area(
-            "SCL Specification (.scl)",
-            value=default_scl_text,
-            height=320,
-        )
-        runtime_json_raw = st.text_area(
-            "Runtime Data Payload (JSON)",
-            value=default_runtime_json,
-            height=160,
-        )
-
-        try:
-            runtime_data = json.loads(runtime_json_raw)
-        except json.JSONDecodeError as err:
-            runtime_data = {}
-            st.error(f"Invalid JSON syntax in data box: {err}")
-
-        provider_choice = st.selectbox(
-            "Execution Adapter",
-            ["fake", "gemini", "openai_compat", "ollama"],
-            index=0,
-            help="Choose the model provider adapter or mock for evaluation.",
-        )
-
-        run_btn = st.button("🚀 Run SCL Contract", type="primary")
-
-    with col_right:
-        st.subheader("Contract Analysis & Compilation")
-        analysis = parse_and_validate_scl(scl_source)
-        compiled = compile_for_providers(scl_source, runtime_data)
-
-        tab_ast, tab_diag, tab_compiled = st.tabs(
-            ["🌳 AST Tree", "🔍 Diagnostics", "🔀 Compiled Requests (Side-by-Side)"]
-        )
-
-        with tab_ast:
-            if analysis["valid"] and analysis["ast"]:
-                st.json(analysis["ast"])
-            else:
-                st.warning("AST unavailable due to parsing/validation errors.")
-
-        with tab_diag:
-            if analysis["valid"]:
-                st.success("✅ SCL Specification is strictly valid (0 errors, 0 warnings).")
-            else:
-                st.error("❌ Validation Diagnostics:")
-                for diag in analysis["diagnostics"]:
-                    st.write(f"- **Line {diag['line']}:** `{diag['message']}`")
-
-        with tab_compiled:
-            if compiled.get("error"):
-                st.error(f"Compilation error: {compiled['error']}")
-            else:
-                c1, c2, c3 = st.columns(3)
-                with c1:
-                    st.markdown("**Google Gemini**")
-                    st.json(compiled.get("gemini", {}))
-                with c2:
-                    st.markdown("**OpenAI-Compatible / Groq**")
-                    st.json(compiled.get("openai_compat", {}))
-                with c3:
-                    st.markdown("**Ollama**")
-                    st.json(compiled.get("ollama", {}))
-
-    if run_btn:
-        st.markdown("---")
-        st.subheader("Execution Output & Usage")
-        if not analysis["valid"]:
-            st.error("Cannot run invalid SCL contract. Fix diagnostics above.")
-        else:
-            with st.spinner(f"Compiling and invoking adapter: {provider_choice}..."):
-                try:
-                    mock_response = json.dumps({"audit_complete": True, "anomalies": []})
-                    fake_adapter = FakeAdapter(model_id="fake-play", script=[mock_response])
-
-                    tmp_agent = Agent(
-                        agent_id="playground_agent",
-                        adapter=fake_adapter,
-                    )
-                    with tempfile.NamedTemporaryFile(
-                        "w", suffix=".scl", delete=False, encoding="utf-8"
-                    ) as f:
-                        f.write(scl_source)
-                        tmp_scl_path = f.name
-
-                    try:
-                        tmp_agent.scl_path = Path(tmp_scl_path)
-                        parsed_out, usage = run_coro_sync(
-                            tmp_agent.run_llm,
-                            user_message="Audit the provided transactions manifest.",
-                            runtime_data=runtime_data,
-                            session_id="playground-session",
-                        )
-                        st.success("Invocation successful!")
-                        out_col1, out_col2 = st.columns([2, 1])
-                        with out_col1:
-                            st.markdown("**Parsed Model Output:**")
-                            st.json(parsed_out)
-                        with out_col2:
-                            st.markdown("**Token Accounting:**")
-                            st.metric("Total Tokens", usage.input_tokens + usage.output_tokens)
-                            st.metric("Input Tokens", usage.input_tokens)
-                            st.metric("Output Tokens", usage.output_tokens)
-                            st.metric("Requests / Repairs", usage.requests)
-                    finally:
-                        if os.path.exists(tmp_scl_path):
-                            os.remove(tmp_scl_path)
-                except Exception as ex:
-                    st.error(f"Execution error: {ex}")
-
-
-# ── Page 2: Agent Pipeline ──────────────────────────────────────────────────
-
-elif page == "Agent Pipeline":
-    st.title("⚡ Multi-Agent Pipeline & Safety Breaker")
-    st.caption("Observe multi-agent task execution, Whiteboard state, and loop protection.")
-
-    # Initialize session state cache
-    if "pipeline_events" not in st.session_state:
-        st.session_state["pipeline_events"] = []
-    if "pipeline_state" not in st.session_state:
-        st.session_state["pipeline_state"] = {}
-    if "pipeline_metrics" not in st.session_state:
-        st.session_state["pipeline_metrics"] = None
-    if "pipeline_report" not in st.session_state:
-        st.session_state["pipeline_report"] = None
-    if "pipeline_breaker" not in st.session_state:
-        st.session_state["pipeline_breaker"] = {
-            "tripped": False,
-            "current_hop": 0,
-            "max_hops": 5,
-            "halt_reason": None,
-            "color": "green",
-        }
-
-    # Action Buttons
-    btn_col1, btn_col2, btn_col3 = st.columns(3)
-    with btn_col1:
-        run_live_btn = st.button("▶️ Run Live Challenge", use_container_width=True)
-    with btn_col2:
-        run_replay_btn = st.button(
-            "📼 Replay Recorded Run", type="primary", use_container_width=True
-        )
-    with btn_col3:
-        run_loop_btn = st.button("🔁 Loop Safety Demo", use_container_width=True)
-
-    # 1. Replay Button Triggered
-    if run_replay_btn:
-        with st.spinner("Replaying recorded challenge run..."):
-            exit_code, metrics, report = run_coro_sync(
-                run_validation_challenge,
-                offline=True,
-                yes=True,
+        st.markdown("**Difficulty Rubric (1 to 5)**")
+        rubric_rows = build_rubric_table_rows(rules_data)
+        for row in rubric_rows:
+            st.markdown(
+                f"- **{row['Level']} ({row['Category']}):** {row['Criteria']}"
             )
-            timeline_events = [
-                {
-                    "event_type": "message.delivered",
-                    "data": {
-                        "hop": 1,
-                        "sender": "user",
-                        "recipient": "agent_alpha",
-                        "intent": "task_delegation",
-                    },
-                },
-                {
-                    "event_type": "message.delivered",
-                    "data": {
-                        "hop": 2,
-                        "sender": "agent_alpha",
-                        "recipient": "agent_beta",
-                        "intent": "task_delegation",
-                    },
-                },
-                {
-                    "event_type": "message.delivered",
-                    "data": {
-                        "hop": 3,
-                        "sender": "agent_beta",
-                        "recipient": "agent_alpha",
-                        "intent": "task_result",
-                    },
-                },
-            ]
-            sample_state = {
-                "findings.v1": {
-                    "version": 1,
-                    "author": "agent_alpha",
-                    "updated_at": "2026-10-22T00:00:00Z",
-                    "value": [{"id": "TX-101", "type": "duplicate_id", "delta": -450000.0}],
-                },
-                "final_report.v1": {
-                    "version": 1,
-                    "author": "agent_beta",
-                    "updated_at": "2026-10-22T00:00:05Z",
-                    "value": report or {"passed": True, "remediated_count": 4},
-                },
-            }
-            st.session_state["pipeline_events"] = timeline_events
-            st.session_state["pipeline_state"] = sample_state
-            st.session_state["pipeline_metrics"] = metrics
-            st.session_state["pipeline_report"] = report
-            st.session_state["pipeline_breaker"] = {
-                "tripped": False,
-                "current_hop": metrics.total_hops if metrics else 3,
-                "max_hops": 5,
-                "halt_reason": None,
-                "color": "green",
-            }
 
-    # 2. Live Run Triggered
-    if run_live_btn:
-        with st.spinner("Executing live challenge through configured providers..."):
-            try:
-                exit_code, metrics, report = run_coro_sync(
-                    run_validation_challenge,
-                    offline=False,
-                    yes=True,
+        st.markdown("**Rule Adjustments**")
+        for adj in rules_data.get("adjustments", []):
+            st.markdown(f"- **{adj.get('label', adj.get('name'))}:** {adj.get('description')}")
+
+        assign_rule = rules_data.get("assignment_rule") or {}
+        st.markdown("**Assignment Rule**")
+        st.markdown(str(assign_rule.get("summary", "")))
+
+        limits = rules_data.get("limits") or {}
+        st.markdown("**Negotiation & Hop Limits**")
+        st.markdown(
+            f"- Max negotiation rounds: `{limits.get('max_negotiation_rounds', 'N/A')}`  \n"
+            f"- Circuit-breaker max hops: `{limits.get('max_hops', 'N/A')}`  \n"
+            f"- Max agent load before counter: `{limits.get('max_agent_load', 'N/A')}`"
+        )
+
+
+# ── Main Single Page with Three Tabs ─────────────────────────────────────────
+
+st.title("UACP-SCL — Multi-Agent Task Division & Benchmark")
+
+tab_run, tab_bench, tab_how = st.tabs(
+    ["Run a task", "Multi-agent vs single-agent", "How it works"]
+)
+
+
+# ── Tab 1: Run a task ────────────────────────────────────────────────────────
+
+with tab_run:
+    if examples_err or not examples_data:
+        st.error(examples_err or "Example tasks could not be loaded.")
+        selected_example_key = "custom"
+        dataset_size = "small"
+        task_text_value = st.text_area("Task", value="", height=110)
+    else:
+        ex_keys = list(examples_data.keys())
+        ex_labels = {k: examples_data[k]["label"] for k in ex_keys}
+        col_sel, col_size = st.columns([2, 1])
+
+        with col_sel:
+            selected_example_key = st.selectbox(
+                "Example task",
+                options=ex_keys,
+                format_func=lambda k: ex_labels[k],
+                key="selected_example_key",
+            )
+
+        selected_example = examples_data[selected_example_key]
+        with col_size:
+            if selected_example["has_ledger"]:
+                size_opts = selected_example["size_options"]
+                dataset_size = st.selectbox(
+                    "Dataset size",
+                    options=size_opts,
+                    format_func=lambda s: (
+                        f"{s} - {selected_example['size_descriptions'].get(s, '')}"
+                    ),
+                    key="selected_dataset_size",
                 )
-                st.session_state["pipeline_metrics"] = metrics
-                st.session_state["pipeline_report"] = report
-                st.session_state["pipeline_breaker"] = {
-                    "tripped": False,
-                    "current_hop": metrics.total_hops if metrics else 3,
-                    "max_hops": 5,
-                    "halt_reason": None,
-                    "color": "green",
-                }
-            except Exception as e:
-                st.error(f"Live run halted: {e}")
+            else:
+                dataset_size = "small"
+                st.caption("Text task (no dataset size selector needed).")
 
-    # 3. Loop Safety Demo Triggered
-    if run_loop_btn:
-        with st.spinner("Running runaway delegation loop demo (halting at hop 5)..."):
-            exit_code = run_coro_sync(run_loop_demo, max_hops=5)
-            loop_events = [
-                {
-                    "event_type": "message.delivered",
-                    "data": {
-                        "hop": i,
-                        "sender": f"agent_{'ping' if i % 2 else 'pong'}",
-                        "recipient": f"agent_{'pong' if i % 2 else 'ping'}",
-                        "intent": "task_delegation",
-                    },
-                }
-                for i in range(1, 6)
-            ]
-            loop_events.append(
-                {
-                    "event_type": "session.halted",
-                    "data": {"reason": "HopLimitExceeded: circuit breaker tripped at hop 5"},
-                }
-            )
-            st.session_state["pipeline_events"] = loop_events
-            st.session_state["pipeline_breaker"] = {
-                "tripped": True,
-                "current_hop": 5,
-                "max_hops": 5,
-                "halt_reason": "HopLimitExceeded: circuit breaker tripped at hop 5",
-                "color": "red",
+        # Sync text area when user switches example preset
+        if st.session_state.get("_last_example_key") != selected_example_key:
+            st.session_state["task_input_box"] = selected_example["description"]
+            st.session_state["_last_example_key"] = selected_example_key
+
+        task_text_value = st.text_area(
+            "Task",
+            key="task_input_box",
+            height=110,
+        )
+
+    run_clicked = st.button("Run", type="primary", key="run_task_btn")
+
+    if run_clicked:
+        if not task_text_value.strip():
+            st.warning("Enter a task description before running.")
+        else:
+            stage_queue: queue.Queue[tuple[str, str, Any]] = queue.Queue()
+            stages_order = ["Plan", "Assign", "Execute", "Merge"]
+            stage_states: dict[str, str] = {st_name: "pending" for st_name in stages_order}
+            stage_details: dict[str, str] = {
+                st_name: build_stage_detail_text(st_name, "pending")
+                for st_name in stages_order
             }
+            status_slots: dict[str, Any] = {}
+            detail_slots: dict[str, Any] = {}
+
+            for st_name in stages_order:
+                status_slots[st_name] = st.empty()
+                status_slots[st_name].markdown(
+                    render_stage_status_html(
+                        st_name, stage_states[st_name], stage_details[st_name]
+                    ),
+                    unsafe_allow_html=True,
+                )
+                detail_slots[st_name] = st.empty()
+
+            def _on_stage(stage: str, state: str, payload: Any) -> None:
+                stage_queue.put((stage, state, payload))
+
+            with concurrent.futures.ThreadPoolExecutor(max_workers=1) as executor:
+                future = executor.submit(
+                    lambda: asyncio.run(
+                        run_task_pipeline_stages(
+                            task_description=task_text_value.strip(),
+                            mode=active_mode,
+                            task_key=selected_example_key,
+                            dataset_size=dataset_size,
+                            on_stage=_on_stage,
+                        )
+                    )
+                )
+
+                while not future.done() or not stage_queue.empty():
+                    try:
+                        stage_name, stage_state, payload = stage_queue.get(timeout=0.05)
+                    except queue.Empty:
+                        continue
+
+                    slot = status_slots.get(stage_name)
+                    if slot is None:
+                        continue
+
+                    detail_text = build_stage_detail_text(stage_name, stage_state, payload)
+                    stage_states[stage_name] = stage_state
+                    stage_details[stage_name] = detail_text
+                    slot.markdown(
+                        render_stage_status_html(stage_name, stage_state, detail_text),
+                        unsafe_allow_html=True,
+                    )
+
+                    if stage_state == "complete":
+                        detail_slot = detail_slots[stage_name]
+                        with detail_slot.expander(
+                            f"{stage_name} output",
+                            expanded=(stage_name in ("Plan", "Assign")),
+                        ):
+                            if stage_name == "Plan" and isinstance(payload, list):
+                                _render_plan_table(payload)
+                            elif stage_name == "Assign" and isinstance(payload, list):
+                                _render_assignment_table(payload)
+                            elif stage_name == "Execute" and isinstance(payload, list):
+                                for item in payload:
+                                    st.write(
+                                        f"- **{item.subtask_id}** ({item.executor}): "
+                                        f"{item.status} ({item.execution_time_s:.3f}s)"
+                                    )
+                            elif stage_name == "Merge" and isinstance(payload, dict):
+                                st.write("Merged output and final metrics ready below.")
+
+                try:
+                    run_result = future.result()
+                except Exception as exc:
+                    run_result = {"ok": False, "error": f"Run failed: {exc}"}
+
+            if not run_result.get("ok"):
+                err_msg = str(run_result.get("error") or "Execution failed")
+                failed_stage = next(
+                    (s for s in stages_order if stage_states[s] == "running"),
+                    next((s for s in stages_order if stage_states[s] == "pending"), "Execute"),
+                )
+                stage_states[failed_stage] = "failed"
+                stage_details[failed_stage] = err_msg
+                status_slots[failed_stage].markdown(
+                    render_stage_status_html(failed_stage, "failed", err_msg),
+                    unsafe_allow_html=True,
+                )
+            elif run_result.get("error"):
+                halt_msg = str(run_result["error"])
+                stage_states["Execute"] = "halted"
+                stage_details["Execute"] = halt_msg
+                status_slots["Execute"].markdown(
+                    render_stage_status_html("Execute", "halted", halt_msg),
+                    unsafe_allow_html=True,
+                )
+
+            st.session_state["last_stage_status"] = [
+                {
+                    "stage": s,
+                    "state": stage_states[s],
+                    "detail": stage_details[s],
+                }
+                for s in stages_order
+            ]
+            st.session_state["last_task_run"] = run_result
+
+    elif "last_stage_status" in st.session_state:
+        for row in st.session_state["last_stage_status"]:
+            st.markdown(
+                render_stage_status_html(row["stage"], row["state"], row["detail"]),
+                unsafe_allow_html=True,
+            )
+
+    if "last_task_run" in st.session_state:
+        st.markdown("---")
+        _render_task_results(st.session_state["last_task_run"])
+
+
+# ── Tab 2: Multi-agent vs single-agent ───────────────────────────────────────
+
+with tab_bench:
+    resolved = resolve_benchmark_results_path("results")
+    if not resolved["found"] or resolved["path"] is None:
+        st.warning(resolved.get("error") or "Benchmark results file not found.")
+    else:
+        src_path = Path(resolved["path"])
+        ptr_path = resolved["pointer_path"]
+        bench_data = _cached_benchmark_report(
+            str(src_path),
+            src_path.stat().st_mtime_ns,
+            str(ptr_path) if ptr_path else None,
+        )
+        if not bench_data.get("ok"):
+            st.error(bench_data.get("error", "Unable to display benchmark data."))
+        else:
+            bundle = bench_data["bundle"]
+            meta = bench_data["meta"]
+            verdict = bench_data["verdict"]
+
+            if meta["is_dry_run"]:
+                st.warning(
+                    f"DRY RUN WARNING ({meta['banner']}): These metrics were generated "
+                    "offline with FakeAdapter to verify the pipeline. They do not represent "
+                    "live LLM model performance."
+                )
+
+            st.markdown("**Data Source & Models**")
+            ptr_note = f" (via pointer `{meta['pointer_file']}`)" if meta["pointer_file"] else ""
+            st.markdown(
+                f"- **File:** `{meta['source_file']}`{ptr_note}\n"
+                f"- **Timestamp (UTC):** `{meta['timestamp_utc']}`\n"
+                f"- **Repeats per size:** `{meta['repeats']}`\n"
+                + "\n".join(f"- {m}" for m in meta["models_lines"])
+            )
+
+            size_choices = [*meta["sizes"], "All sizes"] if meta["sizes"] else ["All sizes"]
+            selected_bench_size = str(
+                st.selectbox(
+                    "Dataset size",
+                    options=size_choices,
+                    index=0,
+                    key="benchmark_size_selector",
+                )
+                or size_choices[0]
+            )
+
+            st.subheader(f"Side-by-Side Comparison ({selected_bench_size})")
+            comp_rows = build_benchmark_comparison_rows(bundle, selected_bench_size)
+            st.dataframe(comp_rows, use_container_width=True, hide_index=True)
+            st.caption(
+                "Time, token, cost, offload, and LLM call metrics average completed runs "
+                "(`schema_ok == True`) only; Schema Pass Rate, Detection F1, and Fix Rate "
+                "cover all attempted runs."
+            )
+
+            st.subheader("Charts")
+            charts = build_benchmark_chart_data(bundle, selected_bench_size)
+            ch_col1, ch_col2 = st.columns(2)
+            with ch_col1:
+                st.markdown("**Active Time (s)**")
+                st.bar_chart(charts["active_time_s"], x="System", y="Active Execution Time (s)")
+                st.markdown("**Strong-Model Tokens**")
+                st.bar_chart(
+                    charts["strong_model_tokens"], x="System", y="Strong-Model Tokens Consumed"
+                )
+            with ch_col2:
+                st.markdown("**Total Tokens**")
+                st.bar_chart(charts["total_tokens"], x="System", y="Total Tokens Consumed")
+                st.markdown("**Anomaly Detection F1**")
+                st.bar_chart(charts["f1"], x="System", y="Anomaly Detection F1 Score")
+
+            if "estimated_cost_usd" in charts:
+                st.markdown("**Equivalent Compute Cost (USD / 1k runs)**")
+                st.bar_chart(
+                    charts["estimated_cost_usd"],
+                    x="System",
+                    y="Equivalent Compute Cost (USD / 1k runs)",
+                )
+                st.caption(
+                    "Reference pay-as-you-go equivalent cost from config/benchmark.yaml "
+                    "(all live benchmark runs use free-tier APIs)."
+                )
+
+            st.subheader("Computed Verdict (from uacp.benchmark.report)")
+            st.markdown(verdict["markdown"])
 
     st.markdown("---")
+    st.subheader("Live Single-Run Comparison on Tab 1 Task")
+    current_task_text = st.session_state.get("task_input_box", "").strip()
+    current_ex_key = st.session_state.get("selected_example_key", "ledger_audit")
+    current_size = st.session_state.get("selected_dataset_size", "small")
 
-    # Circuit Breaker Status Banner / Metric
-    breaker_info = st.session_state["pipeline_breaker"]
-    stat_col1, stat_col2 = st.columns([1, 3])
-    with stat_col1:
-        st.metric(
-            "Circuit Breaker Hops",
-            f"{breaker_info['current_hop']} / {breaker_info['max_hops']}",
-            delta="TRIPPED" if breaker_info["tripped"] else "OK",
-            delta_color="inverse" if breaker_info["tripped"] else "normal",
+    if not live_status["live_available"]:
+        st.button(
+            "Run one live comparison on the task from the first tab",
+            disabled=True,
+            key="live_compare_disabled_btn",
         )
-    with stat_col2:
-        if breaker_info["tripped"]:
-            st.error(f"🛑 **CIRCUIT BREAKER HALTED SESSION:** {breaker_info['halt_reason']}")
-        else:
-            st.success("🟢 Circuit breaker status: Normal (under hop threshold).")
-
-    # Timeline Table
-    st.subheader("📋 Message Timeline")
-    timeline_rows = format_trace_timeline(st.session_state["pipeline_events"])
-    if timeline_rows:
-        st.dataframe(timeline_rows, use_container_width=True)
+        st.caption(live_status["message"])
     else:
-        st.info("No message timeline recorded yet. Click one of the run buttons above.")
-
-    # Whiteboard State
-    st.subheader("📑 Shared Whiteboard State")
-    formatted_state = format_whiteboard_state(st.session_state["pipeline_state"])
-    if formatted_state:
-        for key_name, entry in formatted_state.items():
-            version_label = entry.get("version", 1)
-            author_label = entry.get("author", "agent")
-            expander_title = f"Key: `{key_name}` (Version {version_label} by {author_label})"
-            with st.expander(expander_title):
-                st.json(entry)
-    else:
-        st.info("No Whiteboard state currently active.")
-
-    # Final Report & Metrics
-    st.subheader("📊 Step 17 Challenge Report & Metrics")
-    m_col1, m_col2 = st.columns([1, 1])
-
-    with m_col1:
-        st.markdown("**Remediation Report (`final_report.v1`)**")
-        if st.session_state["pipeline_report"]:
-            st.json(st.session_state["pipeline_report"])
-        else:
-            st.write("Report not yet generated.")
-
-    with m_col2:
-        st.markdown("**Forensic & Token Metrics**")
-        if st.session_state["pipeline_metrics"]:
-            metrics_summary = format_metrics_summary(st.session_state["pipeline_metrics"])
-            st.json(metrics_summary)
-        else:
-            st.write("Metrics not yet calculated.")
-
-
-# ── Page 3: Trace & Observability ───────────────────────────────────────────
-
-elif page == "Trace":
-    st.title("🔍 Execution Traces & Quotas")
-    st.caption("Inspect distributed execution spans, hierarchy, secret scrubbing, and quotas.")
-
-    from uacp.memory.whiteboard.sqlite_backend import SqliteWhiteboardBackend
-    from uacp.observability.quota import QuotaReporter
-    from uacp.observability.tracing import (
-        Span,
-        load_spans_from_jsonl,
-        load_spans_from_whiteboard_events,
-    )
-
-    source_mode = st.radio(
-        "Source Mode", ["SQLite Whiteboard", "Upload JSONL File"], horizontal=True
-    )
-
-    spans: list[Span] = []
-    events: list[Any] = []
-
-    if source_mode == "SQLite Whiteboard":
-        col_db, col_sess = st.columns([1, 1])
-        with col_db:
-            db_path_input = st.text_input("Database Path", value="uacp_whiteboard.db")
-        with col_sess:
-            sess_id_input = st.text_input("Session ID", value="challenge-session")
-
-        if st.button("Load Traces from Whiteboard", type="primary"):
-            if not Path(db_path_input).is_file():
-                st.warning(f"Database file not found at: {db_path_input}")
+        if st.button(
+            "Run one live comparison on the task from the first tab",
+            key="live_compare_btn",
+        ):
+            if not current_task_text:
+                st.warning("Enter a task in the first tab before running a live comparison.")
             else:
                 try:
-                    wb = SqliteWhiteboardBackend(db_path_input)
-                    events = run_coro_sync(wb.events, sess_id_input)
-                    spans = load_spans_from_whiteboard_events(events)
-                    if not spans:
-                        st.info(f"No trace spans found for session '{sess_id_input}'.")
+                    est = estimate_live_comparison_calls(
+                        task_key=current_ex_key,
+                        dataset_size=current_size,
+                        task_description=current_task_text,
+                    )
+                    st.session_state["pending_live_compare"] = est
                 except Exception as exc:
-                    st.error(f"Error loading events: {exc}")
-    else:
-        uploaded_file = st.file_uploader(
-            "Upload spans JSONL file", type=["jsonl", "txt", "json"]
-        )
-        if uploaded_file is not None:
-            try:
-                with tempfile.NamedTemporaryFile(delete=False, suffix=".jsonl") as temp_file:
-                    temp_file.write(uploaded_file.getvalue())
-                    temp_path = Path(temp_file.name)
-                spans = load_spans_from_jsonl(temp_path)
-                temp_path.unlink(missing_ok=True)
-                if not spans:
-                    st.info("No valid spans found in uploaded file.")
-            except Exception as exc:
-                st.error(f"Error reading file: {exc}")
+                    st.error(f"Could not estimate calls: {exc}")
 
-    if spans:
-        st.subheader("Trace Summary")
-        summary = calculate_trace_summary(spans)
-        c1, c2, c3, c4 = st.columns(4)
-        c1.metric("Total Spans", summary["total_spans"])
-        c2.metric("Successful Spans", summary["ok_count"])
-        c3.metric("Errors", summary["error_count"])
-        c4.metric("Total Duration", f"{summary['total_duration_ms']} ms")
+        if "pending_live_compare" in st.session_state:
+            est = st.session_state["pending_live_compare"]
+            st.info(
+                f"Confirmation required before calling live APIs:\n\n"
+                f"- **Maximum worst-case LLM calls:** `{est['max_calls']}` "
+                f"(expected ~`{est['expected_calls']}`)\n"
+                f"- **Single-Agent model alias:** `{est['single_alias']}`\n"
+                f"- **Multi-Agent aliases:** planner "
+                f"`{est.get('planner_alias', est['beta_alias'])}`, "
+                f"`{est['alpha_alias']}` + `{est['beta_alias']}`"
+            )
+            conf_c1, conf_c2 = st.columns(2)
+            with conf_c1:
+                if st.button("Confirm & Run Live Comparison", type="primary", key="confirm_live"):
+                    with st.spinner("Running single-agent and multi-agent live comparison..."):
+                        comp_res = _run_coro_sync(
+                            run_single_live_comparison,
+                            task_description=current_task_text,
+                            task_key=current_ex_key,
+                            dataset_size=current_size,
+                        )
+                    st.session_state["live_compare_result"] = comp_res
+                    st.session_state.pop("pending_live_compare", None)
+                    st.rerun()
+            with conf_c2:
+                if st.button("Cancel", key="cancel_live"):
+                    st.session_state.pop("pending_live_compare", None)
+                    st.rerun()
 
-        st.subheader("Execution Span Hierarchy")
-        tree_nodes = format_spans_for_tree(spans)
-
-        def _render_tree_node(node: dict[str, Any], depth: int = 0) -> None:
-            icon = node["status_icon"]
-            dur = f"({node['duration_ms']:.2f} ms)" if node.get("duration_ms") is not None else ""
-            err_badge = f" :red-background[Error: {node['error']}]" if node.get("error") else ""
-            with st.expander(f"{node['name']} {dur} {icon}", expanded=(depth == 0)):
-                parent_str = node["parent_id"] or "None"
-                st.markdown(f"**Span ID:** `{node['span_id']}` | **Parent ID:** `{parent_str}`")
-                if err_badge:
-                    st.markdown(f"**Error Details:** {node.get('error')}")
-                if node.get("attributes"):
-                    st.json(node["attributes"])
-                for child in node.get("children", []):
-                    _render_tree_node(child, depth + 1)
-
-        for root_node in tree_nodes:
-            _render_tree_node(root_node, depth=0)
-
-    # Provider Quota Usage
-    st.subheader("LLM Provider Quota Utilization")
-    reporter = QuotaReporter()
-    if events:
-        reporter.extract_from_events(events)
-    for s in spans:
-        if s.name == "adapter.invoke":
-            alias = s.attributes.get("alias") or s.attributes.get("provider") or "alpha_default"
-            in_tok = int(s.attributes.get("input_tokens", 0))
-            out_tok = int(s.attributes.get("output_tokens", 0))
-            reporter.record_usage(alias, input_tokens=in_tok, output_tokens=out_tok, requests=1)
-
-    all_reports = reporter.get_all_reports()
-    quota_data = format_quota_progress(all_reports)
-
-    if quota_data:
-        for q in quota_data:
-            with st.container():
-                st.markdown(f"#### `{q['alias']}` ({q['provider']}) — {q['status_badge']}")
-                c_req, c_tok = st.columns(2)
-                with c_req:
-                    st.write(f"**Requests:** {q['requests_used']}")
-                    st.progress(q["rpm_percent"] / 100.0, text=f"RPM Usage: {q['rpm_percent']}%")
-                with c_tok:
-                    st.write(f"**Tokens:** {q['tokens_used']}")
-                    st.progress(q["tpm_percent"] / 100.0, text=f"TPM Usage: {q['tpm_percent']}%")
-                if q["warnings"]:
-                    for w in q["warnings"]:
-                        st.warning(f"⚠️ {w}")
+        if "live_compare_result" in st.session_state:
+            lcr = st.session_state["live_compare_result"]
+            if lcr.get("ok"):
+                st.dataframe(lcr["rows"], use_container_width=True, hide_index=True)
+            else:
+                st.error(lcr.get("error", "Live comparison failed."))
 
 
-# ── Page 4: About ────────────────────────────────────────────────────────────
+# ── Tab 3: How it works ──────────────────────────────────────────────────────
 
-elif page == "About":
-    st.title("About UACP-SCL")
+with tab_how:
+    st.subheader("How UACP-SCL Divides & Coordinates Work")
     st.markdown(
-        """
-        The **Unified Agent Communication Protocol (UACP)** and
-        **Semantic Context Layer (SCL)** provide a complete framework for
-        multi-agent coordination.
-
-        ### Core Principles
-        1. **SCL (Semantic Context Layer):** Standardizes prompts, examples, variables,
-           and schemas into vendor-neutral `.scl` documents. Compiles deterministically
-           into provider-native requests for Google Gemini, OpenAI-compatible APIs
-           (Groq, OpenRouter), and local Ollama models.
-        2. **UACP (Unified Agent Communication Protocol):** Encapsulates agent-to-agent
-           exchanges in standard **JSON-RPC 2.0** envelopes (`uacp.<intent>`). Features:
-           - **Ephemeral Whiteboard:** Cryptographic SHA-256 hash chaining, optimistic
-             concurrency, and tamper detection.
-           - **Capability Discovery:** Dynamic matching on strengths, cost hints,
-             and complexity.
-           - **Circuit Breaker:** Anti-spoofing and hard hop limits preventing
-             runaway loops.
-           - **Bilateral Negotiation:** Dynamic task splitting by difficulty with
-             counter-offers.
-           - **Session Handoff:** Cryptographic chain validation and observer write-locks.
-        """
+        "UACP-SCL separates prompt specification (**SCL**) from multi-agent messaging "
+        "(**UACP**). Instead of sending every task to one monolithic model, a planner "
+        "splits work into subtasks, adjusts difficulty with deterministic rules, queries "
+        "the capability directory, negotiates assignments over JSON-RPC 2.0, executes tasks "
+        "across agents with a shared Whiteboard, and merges the verified outputs."
     )
 
-    st.subheader("Architecture Flow")
-    architecture_mermaid = """
-    flowchart TD
-        User([User / Orchestrator]) -->|Execute Challenge| Alpha[Agent Alpha: Research]
-        Alpha -->|Compile Contract| SCL_Alpha[SCL: financial_auditor.scl]
-        SCL_Alpha -->|Request| Gemini[(Google Gemini)]
-        Gemini -->|Findings| Alpha
-        Alpha -->|Put findings.v1| WB[(Shared Whiteboard)]
+    st.subheader("Pipeline Flow")
+    st.markdown(
+        "\n".join(
+            [
+                "1. **Task:** User submits a goal (ledger audit-and-fix, mixed text, or simple).",
+                "2. **Planner:** `TaskDivisionCoordinator` compiles `examples/task_planner.scl` "
+                "into an acyclic DAG of subtasks.",
+                "3. **Difficulty Scores:** AI scores map to 1-5 and adjust for input size, "
+                "code needs, and dependencies.",
+                "4. **Directory:** `CapabilityRegistry` lists active agents with "
+                "`complexity_level`, strengths, current load, and cost.",
+                "5. **Negotiation:** `DefaultNegotiationPolicy` evaluates `uacp.negotiate` "
+                "proposals (within round limits) and logs why each candidate won or lost.",
+                "6. **Agents:** Selected agents run subtasks (`Alpha` for deep analysis, "
+                "`Beta` for sandboxed code or fast tasks).",
+                "7. **Whiteboard:** Artifacts (`findings.v1`, `subtask_result.*`, "
+                "`final_report.v1`) and hops live on the SHA-256 Whiteboard under the breaker.",
+                "8. **Merge:** Results merge in dependency order alongside token, repair, "
+                "latency, and hop metrics.",
+            ]
+        )
+    )
 
-        Alpha -->|uacp.negotiate / task_delegation| Router{UACP Router}
-        Router -->|Verify Hop Limits| Breaker[Circuit Breaker]
-        Breaker -->|Deliver| Beta[Agent Beta: Remediation]
-
-        Beta -->|Read & Verify Hash Chain| WB
-        Beta -->|Compile Contract| SCL_Beta[SCL: remediation_engineer.scl]
-        SCL_Beta -->|Request| Groq[(Groq / OpenAI Compat)]
-        Groq -->|Code Patch| Beta
-        Beta -->|Execute Code| Sandbox[[Restricted Sandbox]]
-        Sandbox -->|Verified Ledger| Beta
-        Beta -->|Put final_report.v1| WB
-        Beta -->|uacp.task_result| Alpha
-        Alpha -->|Summary| User
-    """
-    st.markdown(f"```mermaid\n{architecture_mermaid}\n```")
+    st.subheader("Difficulty Rubric (1 to 5)")
+    if rules_err or rules_data is None:
+        st.error(rules_err or "Difficulty rubric could not be loaded from config.")
+    else:
+        st.dataframe(
+            build_rubric_table_rows(rules_data),
+            use_container_width=True,
+            hide_index=True,
+        )
