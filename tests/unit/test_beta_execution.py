@@ -15,12 +15,15 @@ Tests:
 from __future__ import annotations
 
 import hashlib
+import json
+import re
 from pathlib import Path
 
 import pytest
 from examples.data.make_ledger import (
     find_anomalies_baseline,
     generate_clean_ledger,
+    seed_anomalies,
 )
 
 from uacp.adapters.fake_adapter import FakeAdapter
@@ -28,6 +31,7 @@ from uacp.agents.alpha_research import Finding, FindingsReport
 from uacp.agents.beta_execution import (
     BetaExecutionAgent,
     FinalReport,
+    build_compact_ledger_context,
 )
 from uacp.memory.whiteboard import InMemoryWhiteboardBackend, WhiteboardClient
 from uacp.protocol.capabilities import CapabilityRegistry
@@ -435,3 +439,147 @@ async def test_beta_honest_failure_on_double_failure(
     assert "failed" in report.verification.details.lower()
     assert report.metadata.get("final_status") == "failed"
     assert report.metadata.get("repairs_attempted") == 1
+
+
+@pytest.mark.asyncio
+async def test_beta_compresses_large_ledger_prompt_and_executes_full_dataset(
+    whiteboard_backend: InMemoryWhiteboardBackend,
+    router: Router,
+    registry: CapabilityRegistry,
+) -> None:
+    """Beta sends a bounded <=4-entry sample to the LLM while running on all 60 entries."""
+    session_id = await whiteboard_backend.create_session(ttl_s=3600)
+    wb_client = WhiteboardClient(backend=whiteboard_backend, session_id=session_id, author="alpha")
+
+    clean = generate_clean_ledger(batches=3, entries_per_batch=20, seed=42)
+    corrupted, ground_truth = seed_anomalies(clean, seed=42)
+    assert len(corrupted) == 60
+    assert len(ground_truth) == 4
+
+    findings_report = FindingsReport(
+        audit_complete=True,
+        status="success",
+        anomalies=[Finding.from_raw(a) for a in ground_truth],
+    )
+    await wb_client.write_model("findings.v1", findings_report)
+    await wb_client.put("ledger.v1", corrupted)
+
+    general_mitigation_code = """
+def mitigate(ledger: list[dict]) -> tuple[list[dict], list[dict]]:
+    seen = set()
+    deduped = []
+    changes = []
+    for tx in ledger:
+        row = dict(tx)
+        if row["id"] in seen:
+            changes.append({"action": "remove_duplicate", "id": row["id"]})
+        else:
+            seen.add(row["id"])
+            deduped.append(row)
+    by_id = {tx["id"]: tx for tx in deduped}
+    corrected = []
+    for tx in deduped:
+        cid = tx.get("counterpart_id", "")
+        if cid not in by_id:
+            changes.append({"action": "remove_orphan", "id": tx["id"]})
+            continue
+        cp = by_id[cid]
+        if (
+            tx["debit"] == 0
+            and tx["credit"] > 0
+            and cp["debit"] == 0
+            and cp["credit"] > 0
+            and min(tx["id"], cp["id"]) == tx["id"]
+        ):
+            tx["debit"] = tx["credit"]
+            tx["credit"] = 0.0
+            changes.append({"action": "fix_sign_flip", "id": tx["id"]})
+        elif (
+            tx["credit"] == 0
+            and tx["debit"] > 0
+            and cp["credit"] == 0
+            and cp["debit"] > 0
+            and max(tx["id"], cp["id"]) == tx["id"]
+        ):
+            tx["credit"] = tx["debit"]
+            tx["debit"] = 0.0
+            changes.append({"action": "fix_sign_flip", "id": tx["id"]})
+        if tx["credit"] > 0 and cp["debit"] > 0 and abs(tx["credit"] - cp["debit"]) > 1e-4:
+            tx["credit"] = cp["debit"]
+            changes.append({"action": "fix_rounding_drift", "id": tx["id"]})
+        corrected.append(tx)
+    return corrected, changes
+"""
+    adapter = FakeAdapter(
+        script=[
+            {
+                "python_code": general_mitigation_code,
+                "rationale": "Apply general deterministic remediation across all batches.",
+                "risks": [],
+            }
+        ]
+    )
+
+    agent = BetaExecutionAgent(
+        agent_id="beta_compressed",
+        scl_path=SCL_PATH,
+        adapter=adapter,
+        whiteboard=wb_client,
+        router=router,
+    )
+    agent.register(registry, router)
+
+    task_msg = UACPMessage(
+        correlation_id=session_id,
+        trace_id="tr-large-compress",
+        sender=Party(agent_id="alpha"),
+        recipient=Party(agent_id="beta_compressed"),
+        intent=Intent.task_delegation,
+        payload=TaskDelegationPayload(
+            instruction="Remediate all 4 corruption classes across the 60-entry ledger.",
+            whiteboard_session_ref=session_id,
+        ).model_dump(),
+    )
+
+    result_msg = await agent.handle(task_msg)
+    assert result_msg.payload["status"] == "success"
+
+    # Full 60-entry ledger executed and verified clean in sandbox
+    state = await wb_client.read_all()
+    final_report = FinalReport.model_validate(state["final_report.v1"]["value"])
+    assert final_report.anomalies_found == 4
+    assert final_report.anomalies_mitigated == 4
+    assert final_report.verification.passed is True
+    assert final_report.metadata.get("remaining_anomalies") == 0
+
+    # Prompt inspected from recorded request must stay bounded & compressed
+    assert len(adapter.recorded_requests) == 1
+    req = adapter.recorded_requests[0]
+    prompt_chars = len(req.system or "") + sum(len(m.content) for m in req.messages)
+    assert prompt_chars < 7200  # <= ~1,800 tokens (4 chars/tok heuristic)
+
+    user_prompt = req.messages[-1].content
+    match = re.search(
+        r'<variable name="ledger">\s*.*?(\{.*\})\s*</variable>',
+        user_prompt,
+        re.DOTALL,
+    )
+    assert match is not None
+    ledger_payload = json.loads(match.group(1))
+    assert ledger_payload["total_entries"] == 60
+    assert ledger_payload["total_batches"] == 3
+    assert set(ledger_payload["fields"].keys()) >= {"id", "batch", "debit", "credit"}
+    assert len(ledger_payload["sample_entries"]) <= 4
+    assert len(ledger_payload["sample_entries"]) >= 2
+
+    # Helper stays bounded even on xlarge datasets with many findings
+    huge_ledger = [
+        {"id": f"TX-{i}", "batch": f"B-{i % 25}", "debit": 10.0, "credit": 0.0}
+        for i in range(200)
+    ]
+    many_findings = [{"id": f"TX-{i}", "type": "duplicate_id"} for i in range(1, 20)]
+    compact_huge = build_compact_ledger_context(huge_ledger, many_findings)
+    assert compact_huge["total_entries"] == 200
+    assert compact_huge["total_batches"] == 25
+    assert len(compact_huge["batches"]) == 10
+    assert len(compact_huge["sample_entries"]) <= 4

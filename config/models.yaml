@@ -13,6 +13,7 @@ providers:
   groq:
     base_url: "https://api.groq.com/openai/v1"
     api_key_env: "GROQ_API_KEY"
+    max_completion_tokens: 4096
     capabilities:
       supports_native_schema: true
       supports_system_role: true
@@ -47,8 +48,16 @@ providers:
 
 aliases:
   alpha_default:
+    provider: groq
+    model_id: "openai/gpt-oss-120b"
+    limits:
+      requests_per_minute: 30
+      tokens_per_minute: 8000             # Groq Free plan: 30 RPM, 8K TPM, 1K RPD, 200K TPD
+      daily_requests: 1000
+
+  alpha_gemini:
     provider: gemini
-    model_id: "gemini-3.8-flash"      # e.g. gemini-2.0-flash
+    model_id: "gemini-3.8-flash"
     limits:
       requests_per_minute: 15
       tokens_per_minute: 1_000_000
@@ -56,7 +65,9 @@ aliases:
 
   beta_default:
     provider: groq
-    model_id: "openai/gpt-oss-20b"        # e.g. openai/gpt-oss-20b or openai/gpt-oss-120b
+    model_id: "openai/gpt-oss-20b"
+    max_completion_tokens: 2500
+    reasoning_effort: "low"
     limits:
       requests_per_minute: 30
       tokens_per_minute: 6000

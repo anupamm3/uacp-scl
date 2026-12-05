@@ -114,6 +114,110 @@ def test_task_plan_self_dependency_rejected() -> None:
         TaskPlan(task_summary="Self Dep", subtasks=[st1])
 
 
+def test_task_plan_rejects_more_than_three_subtasks() -> None:
+    """TaskPlan rejects overly granular plans exceeding 3 subtasks."""
+    subtasks = [
+        Subtask(
+            id=f"st-{i}",
+            title=f"Step {i}",
+            description=f"Execute step {i}",
+            complexity_score=2,
+            complexity_tier="low",
+            required_capability="code_generation",
+            depends_on=[],
+            proposed_assignee="beta",
+        )
+        for i in range(1, 5)
+    ]
+    with pytest.raises(ValueError):
+        TaskPlan(task_summary="Too many subtasks", subtasks=subtasks)
+
+
+@pytest.mark.asyncio
+async def test_coordinator_consolidates_and_escalates_high_complexity_coding() -> None:
+    """Coordinator consolidates >3 subtasks and escalates high-complexity work to alpha."""
+    from uacp.agents.base import Agent
+    from uacp.agents.task_division import TaskDivisionCoordinator
+    from uacp.memory.whiteboard.client import WhiteboardClient
+    from uacp.memory.whiteboard.inmem_backend import InMemoryWhiteboardBackend
+    from uacp.protocol.capabilities import Capability, CapabilityRegistry
+    from uacp.protocol.router import Router
+    from uacp.protocol.transport.inproc import InProcessTransport
+
+    too_many = {
+        "task_summary": "Overly granular plan",
+        "subtasks": [
+            {
+                "id": f"subtask-{i}",
+                "title": f"Micro step {i}",
+                "description": f"Check item {i}",
+                "complexity_score": 3,
+                "complexity_tier": "low",
+                "required_capability": "code_generation",
+                "estimated_tokens": 200,
+                "depends_on": [],
+                "proposed_assignee": "beta",
+            }
+            for i in range(1, 5)
+        ],
+    }
+    consolidated = {
+        "task_summary": "Coarse 1-subtask high-complexity coding plan",
+        "subtasks": [
+            {
+                "id": "subtask-1",
+                "title": "Complex core patch",
+                "description": "Write and verify complex patch.",
+                "complexity_score": 8,
+                "complexity_tier": "high",
+                "required_capability": "code_generation",
+                "estimated_tokens": 900,
+                "depends_on": [],
+                "proposed_assignee": "beta",
+            }
+        ],
+    }
+
+    wb_raw = InMemoryWhiteboardBackend()
+    sid = await wb_raw.create_session(ttl_s=3600.0, max_hops=10)
+    wb = WhiteboardClient(wb_raw, session_id=sid, author="coordinator")
+    transport = InProcessTransport()
+    registry = CapabilityRegistry()
+    router = Router(whiteboard=wb_raw, transport=transport, registry=registry)
+
+    planner_adapter = FakeAdapter(script=[too_many, consolidated])
+    alpha = Agent(
+        agent_id="alpha",
+        adapter=planner_adapter,
+        capabilities=[Capability(name="financial_audit", complexity_level=5)],
+        negotiation_policy=ComplexityNegotiationPolicy(high_complexity_threshold=7),
+    )
+    beta = Agent(
+        agent_id="beta",
+        adapter=FakeAdapter(),
+        capabilities=[Capability(name="code_generation", complexity_level=3)],
+        negotiation_policy=ComplexityNegotiationPolicy(high_complexity_threshold=7),
+    )
+    async def _ack(_req: object) -> dict[str, str]:
+        return {"status": "ok"}
+
+    transport.register_agent("alpha", _ack)
+    transport.register_agent("beta", _ack)
+
+    coord = TaskDivisionCoordinator(
+        planner_agent=alpha,
+        worker_agents={"alpha": alpha, "beta": beta},
+        router=router,
+        whiteboard=wb,
+    )
+    plan = await coord.decompose_task("Patch complex pipeline")
+    assert len(plan.subtasks) == 1
+
+    assignments = await coord.negotiate_assignments(plan)
+    assert len(assignments) == 1
+    assert assignments[0].assigned_to == "alpha"
+
+
 # ── 2. ComplexityNegotiationPolicy ──────────────────────────────────────────
 
 

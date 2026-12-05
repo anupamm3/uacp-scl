@@ -40,6 +40,7 @@ from frontend.helpers import (
     get_example_tasks,
     get_live_mode_status,
     get_registry_agents,
+    get_task_division_max_hops,
     load_benchmark_bundle_safe,
     load_decision_rules,
     render_agent_card_html,
@@ -348,6 +349,14 @@ def _cached_registry_agents(
 
 
 @st.cache_data(show_spinner=False)  # type: ignore[untyped-decorator]
+def _cached_task_division_max_hops(_bench_mtime: int) -> int:
+    try:
+        return get_task_division_max_hops()
+    except Exception:
+        return 10
+
+
+@st.cache_data(show_spinner=False)  # type: ignore[untyped-decorator]
 def _cached_benchmark_report(
     file_path: str,
     _file_mtime: int,
@@ -482,6 +491,7 @@ registry_agents, registry_err = _cached_registry_agents(
     _mtime_ns("config/models.yaml"),
     _mtime_ns("config/benchmark.yaml"),
 )
+task_division_max_hops = _cached_task_division_max_hops(_mtime_ns("config/benchmark.yaml"))
 live_status = get_live_mode_status(reload_env=True)
 
 
@@ -547,7 +557,7 @@ with st.sidebar.expander("Decision rules", expanded=False):
         st.markdown("**Negotiation & Hop Limits**")
         st.markdown(
             f"- Max negotiation rounds: `{limits.get('max_negotiation_rounds', 'N/A')}`  \n"
-            f"- Circuit-breaker max hops: `{limits.get('max_hops', 'N/A')}`  \n"
+            f"- Circuit-breaker max hops: `{task_division_max_hops}`  \n"
             f"- Max agent load before counter: `{limits.get('max_agent_load', 'N/A')}`"
         )
 
@@ -646,6 +656,7 @@ with tab_run:
                             mode=active_mode,
                             task_key=selected_example_key,
                             dataset_size=dataset_size,
+                            max_hops=task_division_max_hops,
                             on_stage=_on_stage,
                         )
                     )

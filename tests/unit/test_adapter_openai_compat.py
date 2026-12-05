@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 from unittest.mock import AsyncMock, MagicMock
 
@@ -15,6 +16,7 @@ from uacp.adapters.base import (
     CompiledRequest,
     Message,
     ModelRefusal,
+    ProviderError,
     TruncatedOutput,
 )
 from uacp.adapters.enforcer import enforce, invoke_with_repair
@@ -22,6 +24,12 @@ from uacp.adapters.fake_adapter import FakeAdapter
 from uacp.adapters.gemini import GeminiAdapter
 from uacp.adapters.openai_compat_adapter import OpenAICompatAdapter
 from uacp.adapters.registry import QuotaGuard, get_adapter
+from uacp.benchmark.metrics import compute_active_time
+from uacp.runner.task_division_runner import (
+    BenchmarkTrackingAdapter,
+    _RunWaitAccumulator,
+    track_sleep_waits,
+)
 from uacp.scl.context import RuntimeContext, bind
 from uacp.scl.parser import parse
 
@@ -495,3 +503,273 @@ def test_registry_get_adapter_beta_default() -> None:
     assert adapter.base_url == "https://api.groq.com/openai/v1"
     assert adapter.api_key_env == "GROQ_API_KEY"
     assert adapter.capabilities.supports_native_schema is True
+    assert adapter.max_completion_tokens == 2500
+    assert adapter.reasoning_effort == "low"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("output_mode", ["native_schema", "json_mode"])
+async def test_invoke_json_validate_failed_400_retries_without_response_format(
+    output_mode: str,
+) -> None:
+    """HTTP 400 json_validate_failed retries once without response_format and recovers."""
+    captured_bodies: list[dict[str, object]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.read())
+        captured_bodies.append(body)
+        if len(captured_bodies) == 1:
+            return httpx.Response(
+                400,
+                json={
+                    "error": {
+                        "message": "Failed to validate JSON. Please adjust your prompt.",
+                        "type": "invalid_request_error",
+                        "code": "json_validate_failed",
+                    }
+                },
+            )
+        return httpx.Response(
+            200,
+            json={
+                "choices": [
+                    {
+                        "message": {
+                            "role": "assistant",
+                            "content": '{"metric": "recovered_json", "score": 99}',
+                        },
+                        "finish_reason": "stop",
+                    }
+                ],
+                "usage": {"prompt_tokens": 25, "completion_tokens": 12},
+            },
+        )
+
+    http_client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    adapter = OpenAICompatAdapter(
+        name="groq",
+        model_id="openai/gpt-oss-20b",
+        api_key="mock-key",
+        http_client=http_client,
+    )
+
+    compiled = CompiledRequest(
+        provider="groq",
+        model="openai/gpt-oss-20b",
+        messages=[Message(role="user", content="Return JSON")],
+        output_mode=output_mode,  # type: ignore[arg-type]
+        response_schema={"type": "object", "properties": {"metric": {"type": "string"}}},
+    )
+    result = await adapter.invoke(compiled)
+
+    assert len(captured_bodies) == 2
+    assert "response_format" in captured_bodies[0]
+    assert "response_format" not in captured_bodies[1]
+    assert captured_bodies[1]["messages"] == captured_bodies[0]["messages"]
+    assert result.parsed == {"metric": "recovered_json", "score": 99}
+
+
+@pytest.mark.asyncio
+async def test_invoke_other_400_raises_provider_error_without_retrying() -> None:
+    """Non-JSON HTTP 400 bad requests fail fast as ProviderError without retrying."""
+    attempts = 0
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        nonlocal attempts
+        attempts += 1
+        return httpx.Response(
+            400,
+            json={
+                "error": {
+                    "message": "Invalid parameter: unknown_option",
+                    "type": "invalid_request_error",
+                    "code": "invalid_request_error",
+                }
+            },
+        )
+
+    http_client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    adapter = OpenAICompatAdapter(
+        name="groq",
+        model_id="openai/gpt-oss-20b",
+        api_key="mock-key",
+        http_client=http_client,
+    )
+    compiled = CompiledRequest(
+        provider="groq",
+        model="openai/gpt-oss-20b",
+        messages=[Message(role="user", content="Ping")],
+        output_mode="json_mode",
+        response_schema={"type": "object"},
+    )
+
+    with pytest.raises(ProviderError, match="bad request error \\(400\\)"):
+        await adapter.invoke(compiled)
+    assert attempts == 1
+
+
+@pytest.mark.asyncio
+async def test_reasoning_effort_and_max_completion_tokens_config_forwarding() -> None:
+    """Configured reasoning_effort and max_completion_tokens forward when set."""
+    beta_bodies: list[dict[str, object]] = []
+    alpha_bodies: list[dict[str, object]] = []
+
+    def _ok_resp(body_list: list[dict[str, object]]) -> httpx.MockTransport:
+        def _handler(request: httpx.Request) -> httpx.Response:
+            body_list.append(json.loads(request.read()))
+            return httpx.Response(
+                200,
+                json={
+                    "choices": [
+                        {
+                            "message": {"role": "assistant", "content": '{"ok": true}'},
+                            "finish_reason": "stop",
+                        }
+                    ],
+                    "usage": {"prompt_tokens": 10, "completion_tokens": 5},
+                },
+            )
+
+        return httpx.MockTransport(_handler)
+
+    beta_cfg = get_adapter("beta_default")
+    assert isinstance(beta_cfg, OpenAICompatAdapter)
+    beta = OpenAICompatAdapter(
+        name=beta_cfg.name,
+        model_id=beta_cfg.model_id,
+        base_url=beta_cfg.base_url,
+        api_key="mock-key",
+        http_client=httpx.AsyncClient(transport=_ok_resp(beta_bodies)),
+        max_completion_tokens=beta_cfg.max_completion_tokens,
+        reasoning_effort=beta_cfg.reasoning_effort,
+    )
+    await beta.invoke(
+        CompiledRequest(
+            provider="groq",
+            model=beta.model_id,
+            messages=[Message(role="user", content="Code")],
+        )
+    )
+    assert beta_bodies[0]["max_completion_tokens"] == 2500
+    assert beta_bodies[0]["reasoning_effort"] == "low"
+
+    # Explicit lower caller cap overrides default max_completion_tokens
+    await beta.invoke(
+        CompiledRequest(
+            provider="groq",
+            model=beta.model_id,
+            messages=[Message(role="user", content="Short")],
+            params={"max_completion_tokens": 512},
+        )
+    )
+    assert beta_bodies[1]["max_completion_tokens"] == 512
+
+    # alpha_default has max_completion_tokens=4096 and no reasoning_effort configured
+    alpha_cfg = get_adapter("alpha_default")
+    assert isinstance(alpha_cfg, OpenAICompatAdapter)
+    alpha = OpenAICompatAdapter(
+        name=alpha_cfg.name,
+        model_id=alpha_cfg.model_id,
+        base_url=alpha_cfg.base_url,
+        api_key="mock-key",
+        http_client=httpx.AsyncClient(transport=_ok_resp(alpha_bodies)),
+        max_completion_tokens=alpha_cfg.max_completion_tokens,
+        reasoning_effort=alpha_cfg.reasoning_effort,
+    )
+    await alpha.invoke(
+        CompiledRequest(
+            provider="groq",
+            model=alpha.model_id,
+            messages=[Message(role="user", content="Audit")],
+        )
+    )
+    assert alpha_bodies[0]["max_completion_tokens"] == 4096
+    assert "reasoning_effort" not in alpha_bodies[0]
+
+
+@pytest.mark.asyncio
+async def test_invoke_429_and_quota_guard_sleeps_tracked_in_waited_s(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """429 retry-after backoff and QuotaGuard sleeps flow into Usage.waited_s & active_time_s."""
+    now = 100.0
+
+    def fake_clock() -> float:
+        return now
+
+    async def fake_sleep(delay: float) -> None:
+        nonlocal now
+        now += delay
+
+    monkeypatch.setattr(asyncio, "sleep", fake_sleep)
+
+    attempts = 0
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        nonlocal attempts, now
+        attempts += 1
+        now += 0.2  # Simulated HTTP round-trip latency
+        if attempts == 1:
+            return httpx.Response(
+                429,
+                headers={"retry-after": "25.0"},
+                json={"error": {"message": "Rate limit reached", "code": "rate_limit_exceeded"}},
+            )
+        return httpx.Response(
+            200,
+            json={
+                "choices": [
+                    {
+                        "message": {"role": "assistant", "content": '{"ok": true}'},
+                        "finish_reason": "stop",
+                    }
+                ],
+                "usage": {"prompt_tokens": 30, "completion_tokens": 10},
+            },
+        )
+
+    qg = QuotaGuard(requests_per_minute=1, clock=fake_clock, sleep=fake_sleep)
+    http_client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    adapter = OpenAICompatAdapter(
+        name="groq",
+        model_id="openai/gpt-oss-20b",
+        api_key="mock-key",
+        http_client=http_client,
+        quota_guard=qg,
+    )
+    compiled = CompiledRequest(
+        provider="groq",
+        model="openai/gpt-oss-20b",
+        messages=[Message(role="user", content="Ping")],
+    )
+
+    wait_acc = _RunWaitAccumulator()
+    tracked = BenchmarkTrackingAdapter(
+        adapter,
+        alias="beta_default",
+        agent_id="beta",
+        wait_acc=wait_acc,
+        clock=fake_clock,
+    )
+
+    t_start = fake_clock()
+    async with track_sleep_waits([adapter], fake_clock, wait_acc):
+        res1 = await tracked.invoke(compiled)
+        res2 = await tracked.invoke(compiled)
+    wall_time_s = fake_clock() - t_start
+
+    # Call 1: 429 retry wait (>= 25.0s due to jitter, capped at 60s) + 0.4s active HTTP latency.
+    assert attempts == 3
+    assert res1.usage.waited_s >= 25.0
+    assert tracked.calls[0].waited_s == pytest.approx(res1.usage.waited_s, abs=1e-4)
+
+    # Call 2: QuotaGuard sleeps remaining 60s window after Call 1 recorded slot at t=100.0.
+    assert res2.usage.waited_s > 0.0
+    assert tracked.calls[1].waited_s == pytest.approx(res2.usage.waited_s, abs=1e-4)
+
+    total_usage_waits = res1.usage.waited_s + res2.usage.waited_s
+    assert wait_acc.waited_s == pytest.approx(total_usage_waits, abs=1e-4)
+
+    # Active time reflects only the 3 * 0.2s = 0.6s HTTP work, excluding all 429 + quota waits.
+    active_time_s = compute_active_time(wall_time_s, wait_acc.waited_s)
+    assert active_time_s == pytest.approx(0.6, abs=1e-4)

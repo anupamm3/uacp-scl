@@ -7,8 +7,8 @@ This benchmark measures **single-agent monolithic execution** against **multi-ag
 ## 1. Prerequisites & Configuration
 
 - Free API keys live in `.env` (git-ignored, never committed or printed):
-  - `GEMINI_API_KEY` for `alpha_default` (see `config/models.yaml`)
-  - `GROQ_API_KEY` for `beta_default` (see `config/models.yaml`)
+  - `GROQ_API_KEY` for `alpha_default` (`openai/gpt-oss-120b`) and `beta_default` (`openai/gpt-oss-20b`) (see `config/models.yaml`)
+  - Optional `GEMINI_API_KEY` for `alpha_gemini` (`gemini-3.8-flash`) if switching `alpha_alias` to Gemini in `config/benchmark.yaml`
 - Dataset presets (`small`, `medium`, `large`), default repeats (`3`), and chunk limits live in `config/benchmark.yaml`.
 - Model aliases and rate limits live in `config/models.yaml`:
   - Single-agent baseline uses `--single-alias`, defaulting to the alias of the agent with the highest `complexity_level` in the task-division `CapabilityRegistry` (`alpha_default`, complexity level 5).
@@ -99,8 +99,8 @@ python scripts/run_benchmark.py report --input results/benchmark_results.json
 - **Throttling separated from latency:** `active_time_s` removes `QuotaGuard` and backoff sleeps (`waited_s`) from timing.
 
 ### What Is Not Perfectly Equal (Caveats to Keep in Mind)
-- **Model family & provider differences:** Single-agent runs entirely on `--single-alias` (default Gemini `alpha_default`), whereas multi-agent splits planning/auditing (`alpha_default`, Gemini) and remediation (`beta_default`, Groq `openai/gpt-oss-20b`). Latency, token counts, and coding reliability partly reflect differences between Gemini and Groq models rather than architecture alone.
-- **Free-tier rate limits:** Groq (`6,000` TPM / `30` RPM) and Gemini (`15` RPM) free-tier quotas impose throttling (`waited_s`) and occasional transient rate-limit failures (`RateLimited`), especially if prompts approach the per-minute token ceiling.
+- **Model family & provider differences:** Single-agent runs entirely on `--single-alias` (default `alpha_default`, Groq `openai/gpt-oss-120b`), whereas multi-agent splits planning/auditing (`alpha_default` for complex reasoning, `beta_default` for planning/remediation on Groq `openai/gpt-oss-20b`). Latency, token counts, and coding reliability partly reflect differences between strong and fast models (and any optional cross-provider swap to `alpha_gemini`) rather than architecture alone.
+- **Free-tier rate limits:** Groq (`8,000` TPM / `30` RPM / `1,000` RPD on `openai/gpt-oss-120b` and `6,000` TPM / `30` RPM on `openai/gpt-oss-20b`) and optional Gemini (`15` RPM) free-tier quotas impose throttling (`waited_s`) and occasional transient rate-limit failures (`RateLimited`), especially if prompts approach the per-minute token ceiling.
 - **Reference pricing caveat:** All live benchmark runs use free-tier APIs (actual spend is `$0.00`). `reference_pricing_per_1m_usd` in `config/benchmark.yaml` provides illustrative pay-as-you-go rates solely to express equivalent compute cost (USD per 1,000 runs) across strong vs fast model mixes; unlisted/dry-run model IDs report `N/A`.
 - **Small sample size & repeat variance:** The default `repeats: 3` keeps live runs inside free-tier daily quotas, which means a single outlier repair or provider hiccup shifts the mean noticeably. Always inspect the reported `min to max` ranges and failure counts alongside the mean.
 - **Synthetic task structure:** `make_ledger.py` generates clean double-entry transactions with 4 deterministic anomaly classes; larger real-world datasets or other domains may show different chunking and coordination trade-offs.

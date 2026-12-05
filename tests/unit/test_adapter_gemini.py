@@ -57,7 +57,7 @@ def test_compile_financial_auditor_snapshot(snapshot: object) -> None:
     compiled = adapter.compile(bound_doc, "Analyze ledger transactions for discrepancies.")
 
     assert compiled.provider == "gemini"
-    assert compiled.model == "gemini-2.0-flash"
+    assert compiled.model == "gemini-3.8-flash"
     assert compiled.output_mode == "native_schema"
     assert compiled.system is not None
     assert "Payment-Pipeline Data Integrity & Remediation Engineer" in compiled.system
@@ -346,11 +346,11 @@ async def test_quota_guard_integration() -> None:
 
 
 def test_registry_integration() -> None:
-    """Ensure get_adapter('alpha_default') returns GeminiAdapter instance."""
-    adapter = get_adapter("alpha_default")
+    """Ensure get_adapter('alpha_gemini') returns GeminiAdapter instance."""
+    adapter = get_adapter("alpha_gemini")
     assert isinstance(adapter, GeminiAdapter)
     assert adapter.name == "gemini"
-    assert adapter.model_id == "gemini-2.0-flash"
+    assert adapter.model_id == "gemini-3.8-flash"
     assert adapter.quota_guard.requests_per_minute == 15
 
 

@@ -214,23 +214,29 @@ def test_logging_contextvars_binding() -> None:
 def test_quota_reporter_calculations() -> None:
     reporter = QuotaReporter(warning_threshold=0.8)
 
-    # Record usage for alpha_default (gemini-1.5-flash: rpm 15, tpm 1000000, daily 1500)
-    reporter.record_usage("alpha_default", input_tokens=5000, output_tokens=1000, requests=5)
+    # Record usage for alpha_default (Groq openai/gpt-oss-120b: rpm 30, tpm 8000, daily 1000)
+    reporter.record_usage("alpha_default", input_tokens=500, output_tokens=100, requests=5)
 
     rep = reporter.get_report("alpha_default")
     assert rep.alias == "alpha_default"
     assert rep.requests_used == 5
-    assert rep.tokens_used == 6000
-    assert rep.requests_per_minute_limit == 15
-    assert rep.rpm_percent == round((5 / 15) * 100.0, 1)
+    assert rep.tokens_used == 600
+    assert rep.requests_per_minute_limit == 30
+    assert rep.rpm_percent == round((5 / 30) * 100.0, 1)
     assert not rep.is_warning
 
-    # Push over warning threshold (>= 80% of 15 is 12 requests)
-    reporter.record_usage("alpha_default", input_tokens=0, output_tokens=0, requests=8)
+    # Push over warning threshold (>= 80% of 30 is 24 requests)
+    reporter.record_usage("alpha_default", input_tokens=0, output_tokens=0, requests=20)
     rep2 = reporter.get_report("alpha_default")
-    assert rep2.requests_used == 13
+    assert rep2.requests_used == 25
     assert rep2.is_warning
     assert any("Requests per minute near ceiling" in w for w in rep2.warnings)
+
+    # Optional alpha_gemini preserves Gemini limits (rpm 15)
+    reporter.record_usage("alpha_gemini", input_tokens=100, output_tokens=50, requests=13)
+    rep_gem = reporter.get_report("alpha_gemini")
+    assert rep_gem.requests_per_minute_limit == 15
+    assert rep_gem.is_warning
 
 
 def test_quota_extraction_from_whiteboard_events() -> None:

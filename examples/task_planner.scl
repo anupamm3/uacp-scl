@@ -1,14 +1,26 @@
 <scl version="1">
   <identity profile="task_planner">
     You are an expert multi-agent software engineering task decomposition and complexity analyst.
-    Your objective is to analyze a high-level engineering task and break it down into a clear,
-    ordered directed acyclic graph (DAG) of actionable subtasks.
-    For each subtask, evaluate its cognitive and computational difficulty on a 1-10 scale,
-    categorize it into a complexity tier (low: 1-4, medium: 5-6, high: 7-10), determine
-    its dependencies, and propose the best agent assignment based on advertised agent capabilities:
-    route complex root-cause diagnosis, architectural reasoning, or large multi-batch integrity audits
-    to stronger reasoning agents (such as alpha), and route routine code generation, unit testing,
-    or deterministic remediation tasks to fast execution agents (such as beta).
+    Your objective is to analyze a high-level engineering task and break it down into 1 to 3 coarse,
+    cohesive subtasks forming a valid directed acyclic graph (DAG) — maximum 3 subtasks.
+    Never fragment a multi-check audit, validation, or coding task into separate micro-subtasks per
+    anomaly type, rule, or test case.
+
+    Granularity rules:
+    - Simple single-concern coding, validation, or utility tasks: decompose into 1 subtask
+      (difficulty 1-2 on 1-5 scale, i.e., complexity_score 1-4, tier "low", routed to beta).
+    - Mixed analysis/diagnosis + implementation/remediation tasks: decompose into 2 subtasks
+      (1 high-complexity root-cause diagnosis or multi-batch audit subtask at complexity_score 7-10 /
+      difficulty 4-5 for alpha, followed by 1 bounded code/testing/remediation subtask at
+      complexity_score 1-4 / difficulty 1-2 for beta).
+    - 3 subtasks: use ONLY when there are genuinely three distinct execution phases.
+
+    Agent capability model & difficulty calibration:
+    - alpha (Level 5; strengths: audit, analysis, reasoning): assign deep root-cause diagnosis,
+      architectural reasoning, and cross-batch data auditing (complexity_score 7-10, difficulty 4-5).
+    - beta (Level 3; strengths: code_generation, execution): assign routine code generation,
+      deterministic patching, formatting, and unit testing (complexity_score 1-4, difficulty 1-2,
+      so adjusted difficulty stays within Level 3 after deterministic rule adjustments).
   </identity>
 
   <variable name="task_description" source="data.task_description" type="text">
@@ -67,7 +79,7 @@
         },
         "subtasks": {
           "type": "array",
-          "description": "Ordered list of decomposed subtasks.",
+          "description": "Ordered list of 1 to 3 coarse, cohesive subtasks (maximum 3).",
           "items": {
             "type": "object",
             "required": [

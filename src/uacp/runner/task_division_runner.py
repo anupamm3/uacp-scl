@@ -209,6 +209,7 @@ async def run_task_division_pipeline(
     replay_file: str | Path | None = None,
     record_file: str | Path | None = None,
     yes: bool = False,
+    max_hops: int = 10,
     console: Console | None = None,
 ) -> tuple[int, DivisionSummary | None, TaskPlan | None]:
     """Execute the multi-agent task planning, negotiation, and division workflow.
@@ -228,18 +229,21 @@ async def run_task_division_pipeline(
     else:
         raw_wb = InMemoryWhiteboardBackend()
 
-    session_id = await raw_wb.create_session(ttl_s=3600.0)
+    session_id = await raw_wb.create_session(ttl_s=3600.0, max_hops=max_hops)
     whiteboard = TracingWhiteboardBackend(raw_wb, tracer=tracer)
     client = WhiteboardClient(whiteboard, session_id=session_id, author="coordinator")
 
     # 2. Setup Transport and Router
     transport = InProcessTransport()
     registry = CapabilityRegistry()
+    breaker = CircuitBreaker(whiteboard=whiteboard, max_hops=max_hops)
     router = TracingRouter(
         tracer=tracer,
         whiteboard=whiteboard,
         transport=transport,
         registry=registry,
+        circuit_breaker=breaker,
+        max_hops=max_hops,
     )
 
     # 3. Setup Adapters (offline or live)

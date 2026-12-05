@@ -80,7 +80,8 @@ class TaskPlan(BaseModel):
     subtasks: list[Subtask] = Field(
         ...,
         min_length=1,
-        description="List of decomposed subtasks forming a DAG.",
+        max_length=3,
+        description="Ordered list of 1 to 3 coarse, cohesive subtasks forming a DAG.",
     )
 
     @model_validator(mode="after")
@@ -369,6 +370,25 @@ class TaskDivisionCoordinator:
                 session_id=self.whiteboard.session_id,
                 intent="task_planning",
             )
+            if (
+                isinstance(parsed_output, dict)
+                and isinstance(parsed_output.get("subtasks"), list)
+                and len(parsed_output["subtasks"]) > 3
+            ):
+                count = len(parsed_output["subtasks"])
+                parsed_output, _ = await self.planner.run_llm(
+                    user_message=(
+                        f"Your previous plan produced {count} subtasks, exceeding the maximum of "
+                        f"3 coarse subtasks. Consolidate the plan for the task below into 1 to 3 "
+                        f"cohesive subtasks (never split checks per anomaly type or rule). Route "
+                        f"deep diagnosis/auditing to 'alpha' (complexity_score 7-10) and bounded "
+                        f"code/testing/remediation to 'beta' (complexity_score 1-4).\n\n"
+                        f"Task: {task_description}"
+                    ),
+                    runtime_data=runtime_data,
+                    session_id=self.whiteboard.session_id,
+                    intent="task_planning_consolidate",
+                )
         finally:
             self.planner.scl_path = prev_scl
 
@@ -380,6 +400,29 @@ class TaskDivisionCoordinator:
         # Persist plan to Whiteboard
         await self.whiteboard.put("task_plan.v1", plan.model_dump(mode="json"))
         return plan
+
+    @staticmethod
+    def _agent_complexity_level(agent_id: str, agent: Agent) -> int:
+        """Resolve an agent's effective complexity_level from its card or capabilities."""
+        card = agent.get_card() if hasattr(agent, "get_card") else None
+        if card is not None and card.capabilities:
+            return int(max(c.complexity_level for c in card.capabilities))
+        if getattr(agent, "capabilities", None):
+            return int(max(c.complexity_level for c in agent.capabilities))
+        return 5 if "alpha" in agent_id.lower() else 3
+
+    def _highest_level_available_worker(self) -> str:
+        """Select the highest-level non-overloaded worker as an escalation fallback."""
+        ranked = sorted(
+            self.workers.items(),
+            key=lambda item: (
+                item[1].current_load >= 5,
+                -self._agent_complexity_level(item[0], item[1]),
+                item[1].current_load,
+                item[0],
+            ),
+        )
+        return ranked[0][0]
 
     async def negotiate_assignments(self, plan: TaskPlan) -> list[SubtaskAssignment]:
         """Conduct bilateral UACP negotiation to finalize agent assignments."""
@@ -433,7 +476,7 @@ class TaskDivisionCoordinator:
             # Evaluate with policy
             context = AgentNegotiationContext(
                 agent_id=preferred_assignee,
-                complexity_level=5 if "alpha" in preferred_assignee else 2,
+                complexity_level=self._agent_complexity_level(preferred_assignee, target_agent),
                 strengths=[c.name for c in target_agent.capabilities],
                 current_load=target_agent.current_load,
                 capabilities=[c.name for c in target_agent.capabilities],
@@ -452,7 +495,22 @@ class TaskDivisionCoordinator:
                     else "alpha"
                 )
                 if alt_assignee in self.workers:
-                    final_assignee = alt_assignee
+                    alt_agent = self.workers[alt_assignee]
+                    alt_policy = alt_agent.negotiation_policy or ComplexityNegotiationPolicy()
+                    alt_context = AgentNegotiationContext(
+                        agent_id=alt_assignee,
+                        complexity_level=self._agent_complexity_level(alt_assignee, alt_agent),
+                        strengths=[c.name for c in alt_agent.capabilities],
+                        current_load=alt_agent.current_load,
+                        capabilities=[c.name for c in alt_agent.capabilities],
+                    )
+                    alt_decision = alt_policy.evaluate(proposal_dict, alt_context, round_num=2)
+                    if alt_decision.action == NegotiationAction.accept:
+                        final_assignee = alt_assignee
+                    else:
+                        final_assignee = self._highest_level_available_worker()
+                else:
+                    final_assignee = self._highest_level_available_worker()
 
             assignments.append(
                 SubtaskAssignment(

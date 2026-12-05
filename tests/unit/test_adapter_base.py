@@ -364,3 +364,46 @@ def test_get_adapter_factory() -> None:
 
     with pytest.raises(NotImplementedError, match="is not implemented yet"):
         get_adapter("local_default")
+
+
+def test_alpha_default_and_alpha_gemini_adapter_resolution() -> None:
+    """alpha_default resolves to Groq openai/gpt-oss-120b while alpha_gemini keeps Gemini."""
+    from uacp.adapters.gemini import GeminiAdapter
+    from uacp.adapters.openai_compat_adapter import OpenAICompatAdapter
+
+    configs = load_models_config()
+    assert configs["alpha_default"].provider == "groq"
+    assert configs["alpha_default"].model_id == "openai/gpt-oss-120b"
+    assert configs["alpha_default"].api_key_env == "GROQ_API_KEY"
+    assert configs["alpha_default"].capabilities.max_context == 131072
+    assert configs["alpha_default"].limits.requests_per_minute == 30
+    assert configs["alpha_default"].limits.tokens_per_minute == 8000
+    assert configs["alpha_default"].limits.daily_requests == 1000
+
+    assert configs["alpha_gemini"].provider == "gemini"
+    assert configs["alpha_gemini"].model_id == "gemini-3.8-flash"
+    assert configs["alpha_gemini"].api_key_env == "GEMINI_API_KEY"
+    assert configs["alpha_gemini"].capabilities.max_context == 1_048_576
+
+    alpha = get_adapter("alpha_default")
+    beta = get_adapter("beta_default")
+    gemini_opt = get_adapter("alpha_gemini")
+
+    assert isinstance(alpha, OpenAICompatAdapter)
+    assert alpha.name == "groq"
+    assert alpha.model_id == "openai/gpt-oss-120b"
+    assert alpha.api_key_env == "GROQ_API_KEY"
+    assert alpha.capabilities.supports_native_schema is True
+    assert alpha.capabilities.max_context == 131072
+    assert alpha.quota_guard.requests_per_minute == 30
+    assert alpha.quota_guard.daily_requests == 1000
+
+    assert isinstance(beta, OpenAICompatAdapter)
+    assert beta.name == "groq"
+    assert beta.model_id == "openai/gpt-oss-20b"
+    assert alpha.quota_guard is not beta.quota_guard
+    assert beta.quota_guard.daily_requests == 14400
+
+    assert isinstance(gemini_opt, GeminiAdapter)
+    assert gemini_opt.name == "gemini"
+    assert gemini_opt.model_id == "gemini-3.8-flash"

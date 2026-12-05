@@ -1,5 +1,5 @@
 # ── UACP-SCL Benchmark Configuration ─────────────────────────────────────────
-# Dataset presets sized to fit free-tier rate and token limits (Gemini + Groq).
+# Dataset presets sized to fit free-tier rate and token limits (Groq free tier; optional Gemini).
 # Model IDs and API keys are never configured here; see config/models.yaml / .env.
 # ─────────────────────────────────────────────────────────────────────────────
 
@@ -25,8 +25,8 @@ reference_pricing_per_1m_usd:
     input: 0.33
     output: 0.71
   "openai/gpt-oss-20b":
-    input: 0.17
-    output: 0.36
+    input: 0.075
+    output: 0.30
   default:
     input: 0.0
     output: 0.0

@@ -73,6 +73,95 @@ def _find_default_scl_path() -> Path:
     return cwd_candidate
 
 
+def build_compact_ledger_context(
+    ledger: list[dict[str, Any]],
+    findings: list[dict[str, Any]],
+    *,
+    max_sample_entries: int = 4,
+) -> dict[str, Any]:
+    """Build a constant-size summary, schema, and representative sample of the ledger.
+
+    Keeps prompt token usage bounded regardless of total ledger size by replacing the
+    raw entry list with summary statistics, derived field types, and at most
+    ``max_sample_entries`` representative rows (e.g. 1 normal entry + entries
+    referenced by ``findings``). Full ``ledger`` remains in Python memory for sandbox
+    execution and baseline verification.
+    """
+    batches_all = sorted(
+        {
+            str(tx.get("batch"))
+            for tx in ledger
+            if tx.get("batch") is not None and str(tx.get("batch"))
+        }
+    )
+    fields: dict[str, str] = {}
+    for tx in ledger:
+        if not isinstance(tx, dict):
+            continue
+        for key, value in tx.items():
+            key_str = str(key)
+            if key_str not in fields or (fields[key_str] == "NoneType" and value is not None):
+                fields[key_str] = type(value).__name__
+
+    finding_ids: list[str] = []
+    finding_id_set: set[str] = set()
+    for finding in findings:
+        if not isinstance(finding, dict):
+            continue
+        fid = finding.get("id")
+        if isinstance(fid, str) and fid and fid not in finding_id_set:
+            finding_id_set.add(fid)
+            finding_ids.append(fid)
+
+    cap = max(0, max_sample_entries)
+    chosen_indices: list[int] = []
+    chosen_set: set[int] = set()
+
+    if cap > 0 and ledger:
+        # 1. Include up to 1 normal unflagged entry when available.
+        normal_idx: int | None = None
+        fallback_unflagged_idx: int | None = None
+        for idx, tx in enumerate(ledger):
+            tx_id = tx.get("id")
+            cp_id = tx.get("counterpart_id")
+            if tx_id not in finding_id_set:
+                if fallback_unflagged_idx is None:
+                    fallback_unflagged_idx = idx
+                if cp_id not in finding_id_set:
+                    normal_idx = idx
+                    break
+        selected_normal = normal_idx if normal_idx is not None else fallback_unflagged_idx
+        if selected_normal is not None:
+            chosen_indices.append(selected_normal)
+            chosen_set.add(selected_normal)
+
+        # 2. Include representative entries referenced by Alpha's findings up to cap.
+        for fid in finding_ids:
+            if len(chosen_indices) >= cap:
+                break
+            for idx, tx in enumerate(ledger):
+                if idx not in chosen_set and tx.get("id") == fid:
+                    chosen_indices.append(idx)
+                    chosen_set.add(idx)
+                    break
+
+        # 3. If findings did not fill the sample budget (e.g., all entries were flagged),
+        # fall back to remaining ledger entries while strictly respecting cap.
+        if not chosen_indices:
+            for idx in range(min(cap, len(ledger))):
+                chosen_indices.append(idx)
+                chosen_set.add(idx)
+
+    sample_entries = [dict(ledger[idx]) for idx in chosen_indices[:cap]]
+    return {
+        "total_batches": len(batches_all),
+        "batches": batches_all[:10],
+        "total_entries": len(ledger),
+        "fields": fields,
+        "sample_entries": sample_entries,
+    }
+
+
 # ── Strict Report and Verification Schemas ─────────────────────────────────────
 
 
@@ -365,13 +454,14 @@ class BetaExecutionAgent(Agent):
 
         total_anomalies = len(anomalies_list)
 
-        # 4. Extract ledger
+        # 4. Extract full raw ledger into Python memory (never forwarded raw to LLM)
         ledger = self._extract_ledger(message.payload, wb_state)
 
-        # 5. Build runtime data (treating external inputs as untrusted data)
+        # 5. Build compressed runtime data (schema/stats + <=4 sample entries + findings)
+        compact_ledger = build_compact_ledger_context(ledger, anomalies_list)
         runtime_data: dict[str, Any] = {
             "findings": anomalies_list,
-            "ledger_v1": ledger,
+            "ledger_v1": compact_ledger,
         }
 
         # 6. First LLM generation pass
@@ -395,11 +485,13 @@ class BetaExecutionAgent(Agent):
             repair_prompt = (
                 f"The generated remediation code failed validation/execution:\n"
                 f"{exec_error}\n\n"
-                f"Please repair the code. The output must strictly define "
-                f"`def mitigate(ledger: list[dict]) -> tuple[list[dict], list[dict]]`, "
-                f"use ONLY allowlisted standard modules, "
-                f"avoid calls to prohibited functions (eval, exec, open, compile), "
-                f"avoid dunder attributes, and fix all anomalies."
+                f"Repair the code. Define a concise, general, deterministic "
+                f"`def mitigate(ledger: list[dict]) -> tuple[list[dict], list[dict]]` that "
+                f"resolves all 4 corruption classes (`duplicate_id`, `missing_counterpart`, "
+                f"`sign_flip`, `rounding_drift`) across the full dataset rather than hardcoding "
+                f"only sample IDs. Use ONLY allowlisted standard modules, copy entry dicts "
+                f"cleanly, and avoid prohibited functions (eval, exec, open, compile) and "
+                f"dunder attributes."
             )
 
             try:

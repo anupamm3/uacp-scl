@@ -63,6 +63,8 @@ class ModelAliasConfig(BaseModel):
     api_key_env: str | None = None
     capabilities: AdapterCapabilities = Field(default_factory=AdapterCapabilities)
     limits: LimitConfig = Field(default_factory=LimitConfig)
+    max_completion_tokens: int | None = None
+    reasoning_effort: str | None = None
 
     model_config = ConfigDict(protected_namespaces=())
 
@@ -114,7 +116,10 @@ def load_models_config(path: str | Path | None = None) -> dict[str, ModelAliasCo
         prov_data = providers_raw.get(provider, {})
         base_url = entry.get("base_url", prov_data.get("base_url"))
         api_key_env = entry.get("api_key_env", prov_data.get("api_key_env"))
-        caps_data = entry.get("capabilities", prov_data.get("capabilities") or {})
+        caps_data = {
+            **(prov_data.get("capabilities") or {}),
+            **(entry.get("capabilities") or {}),
+        }
         capabilities = AdapterCapabilities(**caps_data)
 
         # Environment variable overrides
@@ -139,6 +144,20 @@ def load_models_config(path: str | Path | None = None) -> dict[str, ModelAliasCo
             int(daily_env) if daily_env is not None else limits_data.get("daily_requests")
         )
 
+        max_comp_env = os.environ.get(f"{prefix}MAX_COMPLETION_TOKENS")
+        raw_max_comp = entry.get(
+            "max_completion_tokens", prov_data.get("max_completion_tokens")
+        )
+        max_completion_tokens = (
+            int(max_comp_env)
+            if max_comp_env is not None
+            else (int(raw_max_comp) if raw_max_comp is not None else None)
+        )
+
+        raw_effort = entry.get("reasoning_effort", prov_data.get("reasoning_effort"))
+        effort_env = os.environ.get(f"{prefix}REASONING_EFFORT")
+        reasoning_effort = effort_env if effort_env is not None else raw_effort
+
         configs[alias] = ModelAliasConfig(
             provider=provider,
             model_id=model_id,
@@ -150,6 +169,8 @@ def load_models_config(path: str | Path | None = None) -> dict[str, ModelAliasCo
                 tokens_per_minute=tokens_per_minute,
                 daily_requests=daily_requests,
             ),
+            max_completion_tokens=max_completion_tokens,
+            reasoning_effort=str(reasoning_effort) if reasoning_effort is not None else None,
         )
 
     return configs
@@ -194,8 +215,9 @@ class QuotaGuard:
             raise_on_limit=raise_on_limit,
         )
 
-    async def acquire(self) -> None:
-        """Acquire quota slot, either sleeping or raising RateLimited if limits exceeded."""
+    async def acquire_with_wait(self) -> float:
+        """Acquire a quota slot and return total seconds spent sleeping for quota."""
+        waited_s = 0.0
         while True:
             now = self.clock()
 
@@ -219,7 +241,9 @@ class QuotaGuard:
                             f"Minute quota exceeded ({self.requests_per_minute} req/min)",
                             retry_after=wait_time,
                         )
+                    t0 = self.clock()
                     await self.sleep(wait_time)
+                    waited_s += max(0.0, self.clock() - t0)
                     continue
 
             # Check daily limit
@@ -231,13 +255,19 @@ class QuotaGuard:
                             f"Daily quota exceeded ({self.daily_requests} req/day)",
                             retry_after=wait_time,
                         )
+                    t0 = self.clock()
                     await self.sleep(wait_time)
+                    waited_s += max(0.0, self.clock() - t0)
                     continue
 
             # Within limits: register invocation timestamp
             self._minute_window.append(now)
             self._daily_window.append(now)
-            return
+            return waited_s
+
+    async def acquire(self) -> None:
+        """Acquire quota slot, either sleeping or raising RateLimited if limits exceeded."""
+        await self.acquire_with_wait()
 
 
 _ADAPTER_REGISTRY: dict[str, type[Adapter]] = {"fake": FakeAdapter}
@@ -311,6 +341,8 @@ def get_adapter(alias: str, config_path: str | Path | None = None) -> Adapter:
             api_key_env=model_config.api_key_env,
             capabilities=model_config.capabilities,
             quota_guard=QuotaGuard.from_limits(model_config.limits),
+            max_completion_tokens=model_config.max_completion_tokens,
+            reasoning_effort=model_config.reasoning_effort,
             config_path=config_path,
         )
 

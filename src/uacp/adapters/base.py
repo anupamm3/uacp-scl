@@ -40,6 +40,7 @@ class Usage(BaseModel):
     input_tokens: int = 0
     output_tokens: int = 0
     requests: int = 1
+    waited_s: float = 0.0
 
 
 class LLMResult(BaseModel):
@@ -178,7 +179,7 @@ async def with_retry(
     retryable_errors: tuple[type[Exception], ...] = (RateLimited, ProviderError),
     non_retryable_errors: tuple[type[Exception], ...] = (AuthError, ModelRefusal),
     clock: Callable[[], float] = time.monotonic,
-    sleep: Callable[[float], Coroutine[Any, Any, None]] = asyncio.sleep,
+    sleep: Callable[[float], Coroutine[Any, Any, None]] | None = None,
 ) -> T:
     """Execute an async operation with exponential backoff and jitter, respecting retry_after.
 
@@ -192,7 +193,7 @@ async def with_retry(
         retryable_errors: Exception types that trigger retry.
         non_retryable_errors: Exception types that abort retry immediately.
         clock: Monotonic clock provider function.
-        sleep: Async sleep function.
+        sleep: Optional async sleep function (defaults to asyncio.sleep at call time).
 
     Returns:
         Result of successful coroutine execution.
@@ -222,4 +223,5 @@ async def with_retry(
                 delay += random.uniform(0.0, 0.25 * delay)
 
             delay = min(delay, max_delay)
-            await sleep(delay)
+            sleep_fn = asyncio.sleep if sleep is None else sleep
+            await sleep_fn(delay)

@@ -133,6 +133,18 @@ def load_decision_rules(path: str | Path | None = None) -> dict[str, Any]:
     return data
 
 
+def get_task_division_max_hops(benchmark_config_path: str | Path | None = None) -> int:
+    """Resolve circuit-breaker max_hops for task-division runs (default from benchmark.yaml)."""
+    env_hops = os.environ.get("UACP_MAX_HOPS", "").strip()
+    if env_hops:
+        with contextlib.suppress(ValueError):
+            return max(1, int(env_hops))
+    bench_cfg = load_benchmark_config(
+        resolve_repo_path(benchmark_config_path) if benchmark_config_path else None
+    )
+    return max(1, int(bench_cfg.max_hops))
+
+
 def load_models_yaml(path: str | Path | None = None) -> dict[str, Any]:
     """Load raw providers and aliases sections from config/models.yaml."""
     cfg_path = path if path is not None else "config/models.yaml"
@@ -408,6 +420,19 @@ def _subtask_needs_code(subtask: dict[str, Any], needs_code_rule: dict[str, Any]
     return any(kw in haystack for kw in keywords)
 
 
+def _has_code_generation_primary_strength(subtask: dict[str, Any]) -> bool:
+    """Return True when code_generation is already declared as the primary strength/capability."""
+    req_cap = str(
+        subtask.get("Required Capability") or subtask.get("required_capability") or ""
+    ).strip().lower()
+    if req_cap == "code_generation":
+        return True
+    raw_strengths = subtask.get("required_strengths")
+    if isinstance(raw_strengths, list) and raw_strengths:
+        return str(raw_strengths[0]).strip().lower() == "code_generation"
+    return False
+
+
 def adjust_subtask_difficulty(
     subtask: dict[str, Any] | Any,
     *,
@@ -415,7 +440,7 @@ def adjust_subtask_difficulty(
     ledger_entries: int = 0,
     rules: dict[str, Any],
 ) -> dict[str, Any]:
-    """Compute AI difficulty (1-5), rule adjustments, and adjusted difficulty."""
+    """Compute AI difficulty (1-5), capped rule adjustments (+1 max), and adjusted difficulty."""
     st_dict = subtask.model_dump() if hasattr(subtask, "model_dump") else dict(subtask)
     rubric = rules.get("difficulty_rubric") or {}
     min_lvl = int(rubric.get("min_level", 1))
@@ -430,7 +455,7 @@ def adjust_subtask_difficulty(
     depends_on = list(st_dict.get("depends_on") or [])
     adj_rules = {str(r.get("name", "")): r for r in (rules.get("adjustments") or [])}
 
-    delta_total = 0
+    raw_delta = 0
     reasons: list[str] = []
 
     input_rule = adj_rules.get("input_size")
@@ -439,7 +464,7 @@ def adjust_subtask_difficulty(
         entry_thr = int(input_rule.get("ledger_entries_threshold", 25))
         if ledger_entries >= entry_thr or input_chars >= char_thr:
             d = int(input_rule.get("delta", 1))
-            delta_total += d
+            raw_delta += d
             if ledger_entries >= entry_thr:
                 reasons.append(
                     f"input size (+{d}: {ledger_entries} ledger entries >= {entry_thr})"
@@ -447,19 +472,25 @@ def adjust_subtask_difficulty(
             else:
                 reasons.append(f"input size (+{d}: {input_chars} chars >= {char_thr})")
 
+    code_primary = _has_code_generation_primary_strength(st_dict)
     code_rule = adj_rules.get("needs_code")
-    needs_code = bool(code_rule and _subtask_needs_code(st_dict, code_rule))
-    if needs_code and code_rule is not None:
+    needs_code = bool((code_rule and _subtask_needs_code(st_dict, code_rule)) or code_primary)
+    if needs_code and code_rule is not None and not code_primary:
         d = int(code_rule.get("delta", 1))
-        delta_total += d
+        raw_delta += d
         reasons.append(f"needs code (+{d})")
 
     dep_rule = adj_rules.get("has_dependencies")
     has_deps = bool(dep_rule and len(depends_on) >= int(dep_rule.get("min_dependencies", 1)))
     if has_deps and dep_rule is not None:
         d = int(dep_rule.get("delta", 1))
-        delta_total += d
+        raw_delta += d
         reasons.append(f"has dependencies (+{d}: {', '.join(depends_on)})")
+
+    max_adj_delta = int((rules.get("limits") or {}).get("max_difficulty_adjustment", 1))
+    delta_total = min(max_adj_delta, raw_delta)
+    if raw_delta > max_adj_delta:
+        reasons.append(f"total capped at +{max_adj_delta}")
 
     adjusted = max(min_lvl, min(max_lvl, ai_difficulty + delta_total))
     return {
@@ -535,7 +566,9 @@ def infer_required_strengths(
     explicit = subtask.get("required_strengths")
     if isinstance(explicit, list):
         return [str(s) for s in explicit]
-    if needs_code:
+    if needs_code or "code" in str(
+        subtask.get("Required Capability") or subtask.get("required_capability") or ""
+    ).lower():
         return ["code_generation", "execution"]
     req_cap = str(
         subtask.get("Required Capability") or subtask.get("required_capability") or ""
@@ -708,6 +741,7 @@ def assign_subtasks_with_rules(
 
         chosen: dict[str, Any] | None = None
         rounds_used = 1
+        escalated = False
         other_reasons: list[str] = []
 
         for e in evals:
@@ -736,7 +770,7 @@ def assign_subtasks_with_rules(
                 )
                 continue
 
-            # If agent lacks ALL required strengths when strengths are required, let policy reject
+            # Primary strict pass: require matched strengths when strengths are specified
             accepted, rounds_used, _code, neg_reason = _negotiate_with_policy_sync(
                 subtask_id=sub_id,
                 subtask_text=str(row.get("Description", row.get("Title", ""))),
@@ -752,6 +786,42 @@ def assign_subtasks_with_rules(
             else:
                 other_reasons.append(f"{cand['agent_id']}: {neg_reason}")
 
+        # Capability-escalation fallback: if strict strength matching yielded zero eligible
+        # acceptances, escalate to the highest-level available agent with level >= adj_diff.
+        if chosen is None and eligible:
+            fallback_order = sorted(
+                eligible,
+                key=lambda e: (
+                    -e["level"],
+                    e["load"],
+                    e["cost_hint"],
+                    e["latency_ms"],
+                    e["agent_id"],
+                ),
+            )
+            for cand in fallback_order:
+                accepted, fb_rounds, _code, _neg_reason = _negotiate_with_policy_sync(
+                    subtask_id=sub_id,
+                    subtask_text=str(row.get("Description", row.get("Title", ""))),
+                    adjusted_difficulty=adj_diff,
+                    required_strengths=[],
+                    candidate=cand,
+                    policy=policy,
+                    max_rounds=max_rounds,
+                    estimated_tokens=int(row.get("_estimated_tokens", 800)),
+                )
+                if accepted:
+                    chosen = cand
+                    rounds_used = fb_rounds
+                    escalated = True
+                    prefix = f"{cand['agent_id']}: "
+                    other_reasons = [
+                        r
+                        for r in other_reasons
+                        if not (r.startswith(prefix) and "rejected" in r)
+                    ]
+                    break
+
         if chosen is not None:
             aid = chosen["agent_id"]
             alias = agent_aliases.get(aid, "")
@@ -762,11 +832,42 @@ def assign_subtasks_with_rules(
                 else "general"
             )
             round_word = "round" if rounds_used == 1 else "rounds"
-            why_text = (
-                f"difficulty {adj_diff} is within level {chosen['level']}; "
-                f"strengths match {matched_str}; "
-                f"load {chosen['load']}; accepted in {rounds_used} {round_word}"
-            )
+            if escalated:
+                low_specialists = [
+                    e for e in evals if e["level"] < adj_diff and e["matched_strengths"]
+                ]
+                if not low_specialists:
+                    low_specialists = [e for e in evals if e["level"] < adj_diff]
+                if len(low_specialists) == 1:
+                    spec = low_specialists[0]
+                    esc_reason = (
+                        f"escalated to {aid} (level {chosen['level']}): "
+                        f"adjusted difficulty {adj_diff} exceeded specialist "
+                        f"{spec['agent_id']}'s level {spec['level']}"
+                    )
+                elif low_specialists:
+                    spec_desc = ", ".join(
+                        f"{e['agent_id']} (level {e['level']})" for e in low_specialists
+                    )
+                    esc_reason = (
+                        f"escalated to {aid} (level {chosen['level']}): "
+                        f"adjusted difficulty {adj_diff} exceeded specialists {spec_desc}"
+                    )
+                else:
+                    esc_reason = (
+                        f"escalated to {aid} (level {chosen['level']}): "
+                        f"fallback across capabilities for difficulty {adj_diff}"
+                    )
+                why_text = (
+                    f"{esc_reason}; load {chosen['load']}; "
+                    f"accepted in {rounds_used} {round_word}"
+                )
+            else:
+                why_text = (
+                    f"difficulty {adj_diff} is within level {chosen['level']}; "
+                    f"strengths match {matched_str}; "
+                    f"load {chosen['load']}; accepted in {rounds_used} {round_word}"
+                )
             loads[aid] = loads.get(aid, 0) + 1
             assignments.append(
                 {
@@ -778,6 +879,7 @@ def assign_subtasks_with_rules(
                     "agent_level": chosen["level"],
                     "adjusted_difficulty": adj_diff,
                     "negotiation_rounds": rounds_used,
+                    "escalated": escalated,
                     "why": why_text,
                     "other_candidates": "; ".join(other_reasons) if other_reasons else "None",
                     "required_strengths": req_strengths,
@@ -1035,6 +1137,7 @@ async def run_task_pipeline_stages(
     rules_path: str | Path | None = None,
     models_config_path: str | Path | None = None,
     benchmark_config_path: str | Path | None = None,
+    max_hops: int | None = None,
     on_stage: Callable[[str, str, Any], None] | None = None,
     clock: Callable[[], float] = time.perf_counter,
     reload_env: bool = True,
@@ -1058,7 +1161,10 @@ async def run_task_pipeline_stages(
         alpha_alias = bench_cfg.alpha_alias
         beta_alias = bench_cfg.beta_alias
         planner_alias = bench_cfg.planner_alias or beta_alias
-        max_hops = int((rules.get("limits") or {}).get("max_hops", 5))
+        if max_hops is not None:
+            effective_max_hops = max(1, int(max_hops))
+        else:
+            effective_max_hops = get_task_division_max_hops(benchmark_config_path)
         max_rounds = int((rules.get("limits") or {}).get("max_negotiation_rounds", 2))
         max_load = int((rules.get("limits") or {}).get("max_agent_load", 5))
 
@@ -1134,7 +1240,7 @@ async def run_task_pipeline_stages(
             )
 
         raw_wb = InMemoryWhiteboardBackend()
-        session_id = await raw_wb.create_session(ttl_s=3600.0, max_hops=max_hops)
+        session_id = await raw_wb.create_session(ttl_s=3600.0, max_hops=effective_max_hops)
         quiet_tracer = RunnerTracer(console=None)
         quiet_tracer.console.quiet = True
         whiteboard = TracingWhiteboardBackend(raw_wb, tracer=quiet_tracer)
@@ -1150,14 +1256,14 @@ async def run_task_pipeline_stages(
             alpha_alias=alpha_alias,
             beta_alias=beta_alias,
         )
-        breaker = CircuitBreaker(whiteboard=whiteboard, max_hops=max_hops)
+        breaker = CircuitBreaker(whiteboard=whiteboard, max_hops=effective_max_hops)
         router = TracingRouter(
             tracer=quiet_tracer,
             whiteboard=whiteboard,
             transport=transport,
             registry=registry,
             circuit_breaker=breaker,
-            max_hops=max_hops,
+            max_hops=effective_max_hops,
         )
 
         alpha_cap = registry.get("alpha").capabilities[0]  # type: ignore[union-attr]
@@ -1293,7 +1399,7 @@ async def run_task_pipeline_stages(
                         "whiteboard_session_ref": session_id,
                     },
                     circuit_breaker=CircuitBreakerState(
-                        max_hops=max_hops,
+                        max_hops=effective_max_hops,
                         current_hop=0,
                     ),
                 )
@@ -1375,7 +1481,10 @@ async def run_task_pipeline_stages(
                         recipient=Party(agent_id=executor_id),
                         intent=Intent.task_delegation,
                         payload=del_payload,
-                        circuit_breaker=CircuitBreakerState(max_hops=max_hops, current_hop=0),
+                        circuit_breaker=CircuitBreakerState(
+                            max_hops=effective_max_hops,
+                            current_hop=0,
+                        ),
                     )
 
                     sub_t0 = clock()
@@ -1509,7 +1618,9 @@ async def run_task_pipeline_stages(
             if planner_tracked is not None:
                 all_calls.extend(planner_tracked.calls)
             timeline_rows = build_message_timeline_rows(events)
-            breaker_status = evaluate_circuit_breaker_status(events, max_hops=max_hops)
+            breaker_status = evaluate_circuit_breaker_status(
+                events, max_hops=effective_max_hops
+            )
             if halted_error and not breaker_status["tripped"]:
                 breaker_status["tripped"] = True
                 breaker_status["halt_reason"] = halted_error

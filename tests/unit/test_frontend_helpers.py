@@ -51,8 +51,8 @@ def test_live_mode_status_missing_and_never_leaks_keys(monkeypatch: pytest.Monke
 
     status_missing = get_live_mode_status(reload_env=False)
     assert status_missing["live_available"] is False
-    assert "GEMINI_API_KEY" in status_missing["missing_env_vars"]
     assert "GROQ_API_KEY" in status_missing["missing_env_vars"]
+    assert "GEMINI_API_KEY" not in status_missing["required_env_vars"]
     assert "Live disabled" in status_missing["message"]
 
     secret_a = "AIzaSySENTINEL_NEVER_SHOW_123456"
@@ -94,11 +94,14 @@ def test_get_registry_agents_reads_config_and_load_overrides() -> None:
     assert by_id["alpha"]["complexity_level"] == 5
     assert by_id["alpha"]["current_load"] == 2
     assert "audit" in by_id["alpha"]["strengths"]
-    assert by_id["alpha"]["model_alias"]
-    assert by_id["alpha"]["model_id"]
+    assert by_id["alpha"]["model_alias"] == "alpha_default"
+    assert by_id["alpha"]["provider"] == "groq"
+    assert by_id["alpha"]["model_id"] == "openai/gpt-oss-120b"
 
     assert by_id["beta"]["complexity_level"] == 3
     assert by_id["beta"]["current_load"] == 1
+    assert by_id["beta"]["provider"] == "groq"
+    assert by_id["beta"]["model_id"] == "openai/gpt-oss-20b"
     assert "code_generation" in by_id["beta"]["strengths"]
 
 
@@ -129,9 +132,38 @@ def test_adjust_subtask_difficulty_and_plan_table() -> None:
     }
     adj2 = adjust_subtask_difficulty(sub_code_dep, ledger_entries=60, rules=rules)
     assert adj2["ai_difficulty"] == 1
-    assert adj2["adjusted_difficulty"] == 3
+    assert adj2["adjusted_difficulty"] == 2  # +1 cap instead of +2 stack
     assert any("needs code" in r for r in adj2["adjustment_reasons"])
     assert any("has dependencies" in r for r in adj2["adjustment_reasons"])
+    assert any("capped at +1" in r for r in adj2["adjustment_reasons"])
+
+    # Coding subtask with AI difficulty 2 + dependencies stays <= 3 (fits Beta Level 3)
+    sub_code_ai2_dep = {
+        "id": "subtask-2b",
+        "title": "Cursor helper and pytest tests",
+        "description": "Write Python cursor helper with unit tests.",
+        "complexity_score": 4,  # -> AI diff 2
+        "required_capability": "code_generation",
+        "depends_on": ["subtask-1"],
+    }
+    adj2b = adjust_subtask_difficulty(sub_code_ai2_dep, ledger_entries=60, rules=rules)
+    assert adj2b["ai_difficulty"] == 2
+    assert adj2b["adjusted_difficulty"] == 3
+    assert adj2b["needs_code"] is True
+
+    # code_generation primary strength does not get double-penalized for needing code
+    sub_code_primary = {
+        "id": "subtask-2c",
+        "title": "Implement helper module",
+        "description": "Write Python helper code.",
+        "complexity_score": 6,  # -> AI diff 3
+        "required_capability": "code_generation",
+        "depends_on": [],
+    }
+    adj2c = adjust_subtask_difficulty(sub_code_primary, rules=rules)
+    assert adj2c["ai_difficulty"] == 3
+    assert adj2c["adjusted_difficulty"] == 3
+    assert adj2c["needs_code"] is True
 
     # Clamping check at maximum 5
     sub_cap = {
@@ -155,7 +187,7 @@ def test_adjust_subtask_difficulty_and_plan_table() -> None:
     assert "_needs_code" not in display_rows[0]
     assert display_rows[0]["AI Difficulty"] == 4
     assert display_rows[0]["Adjusted Difficulty"] == 5
-    assert display_rows[1]["Adjusted Difficulty"] == 3
+    assert display_rows[1]["Adjusted Difficulty"] == 2
 
 
 def test_assign_subtasks_covers_why_and_all_rejection_reasons() -> None:
@@ -923,6 +955,227 @@ async def test_recorded_tech_presets_offline_replay(monkeypatch: pytest.MonkeyPa
     assert by_agent3["beta"]["Subtasks Handled"] == 1
     assert by_agent3["beta"]["LLM Calls"] >= 1
     assert by_agent3["beta"]["Tokens"] > 0
+
+
+def test_coding_ai2_assigns_to_beta_and_diff5_escalates_to_alpha() -> None:
+    """AI difficulty 2 coding + deps fits Beta; difficulty 5 coding escalates to Alpha."""
+    from frontend.helpers import get_model_metadata_map
+
+    from uacp.runner.task_division_runner import default_task_division_registry
+
+    rules = load_decision_rules("config/decision_rules.yaml")
+    models_map = get_model_metadata_map("config/models.yaml")
+    registry, aliases = default_task_division_registry()
+
+    plan = {
+        "task_summary": "Mixed coding and high-difficulty patch",
+        "subtasks": [
+            {
+                "id": "subtask-1",
+                "title": "Implement helper with dependencies",
+                "description": "Write Python cursor pagination helper and pytest tests.",
+                "complexity_score": 4,  # AI diff 2 -> Adjusted diff 3 (<= Beta level 3)
+                "required_capability": "code_generation",
+                "depends_on": ["subtask-0"],
+                "estimated_tokens": 500,
+            },
+            {
+                "id": "subtask-2",
+                "title": "Complex distributed transaction patch",
+                "description": "Write Python consensus state recovery patch.",
+                "complexity_score": 10,  # AI diff 5 -> Adjusted diff 5 (> Beta level 3)
+                "required_capability": "code_generation",
+                "depends_on": [],
+                "estimated_tokens": 1000,
+            },
+        ],
+    }
+
+    plan_rows = build_plan_table_rows(plan, rules=rules)
+    assert plan_rows[0]["AI Difficulty"] == 2
+    assert plan_rows[0]["Adjusted Difficulty"] == 3
+    assert plan_rows[1]["Adjusted Difficulty"] == 5
+
+    assigned = assign_subtasks_with_rules(
+        plan_rows=plan_rows,
+        registry=registry,
+        agent_aliases=aliases,
+        models_map=models_map,
+        rules=rules,
+    )
+    assert assigned[0]["assigned"] is True
+    assert assigned[0]["chosen_agent"] == "beta"
+    assert assigned[0]["escalated"] is False
+
+    assert assigned[1]["assigned"] is True
+    assert assigned[1]["chosen_agent"] == "alpha"
+    assert assigned[1]["escalated"] is True
+    assert "escalated to alpha (level 5)" in assigned[1]["why"]
+    assert "exceeded specialist beta's level 3" in assigned[1]["why"]
+    assert "beta: level too low" in assigned[1]["other_candidates"]
+
+
+@pytest.mark.asyncio
+async def test_three_subtask_plan_completes_under_default_max_hops_and_halts_at_5(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A 3-subtask plan completes under default max_hops=10 and halts when max_hops=5."""
+    from frontend.helpers import get_task_division_max_hops
+
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    monkeypatch.delenv("GROQ_API_KEY", raising=False)
+    monkeypatch.delenv("UACP_MAX_HOPS", raising=False)
+
+    assert get_task_division_max_hops() == 10
+
+    task_desc = "Diagnose race condition, implement fix, and write integration verification."
+    plan_3 = {
+        "task_summary": "Three-phase bug fix pipeline",
+        "subtasks": [
+            {
+                "id": "subtask-1",
+                "title": "Root-Cause Diagnosis",
+                "description": "Analyze concurrency race condition.",
+                "complexity_score": 8,
+                "complexity_tier": "high",
+                "required_capability": "analysis",
+                "estimated_tokens": 800,
+                "depends_on": [],
+                "proposed_assignee": "alpha",
+            },
+            {
+                "id": "subtask-2",
+                "title": "Implement Python Fix",
+                "description": "Write Python lock guard helper.",
+                "complexity_score": 2,
+                "complexity_tier": "low",
+                "required_capability": "code_generation",
+                "estimated_tokens": 500,
+                "depends_on": ["subtask-1"],
+                "proposed_assignee": "beta",
+            },
+            {
+                "id": "subtask-3",
+                "title": "Add Unit Tests",
+                "description": "Write pytest concurrency test cases.",
+                "complexity_score": 2,
+                "complexity_tier": "low",
+                "required_capability": "code_generation",
+                "estimated_tokens": 400,
+                "depends_on": ["subtask-2"],
+                "proposed_assignee": "beta",
+            },
+        ],
+    }
+    caps = AdapterCapabilities(supports_native_schema=True, supports_system_role=True)
+    dummy = FakeAdapter(name="fake", model_id="fake-echo-v1", capabilities=caps)
+    planner_doc = parse_file("examples/task_planner.scl")
+    planner_bound = bind(
+        planner_doc,
+        RuntimeContext(
+            {
+                "data": {
+                    "task_description": task_desc,
+                    "agent_cards": [
+                        {
+                            "agent_id": "alpha",
+                            "role": "Deep Reasoning & Forensic Financial Auditor",
+                            "capabilities": ["financial_audit"],
+                        },
+                        {
+                            "agent_id": "beta",
+                            "role": "Fast Remediation Engineer & Sandbox Executor",
+                            "capabilities": ["remediation_execution"],
+                        },
+                    ],
+                }
+            }
+        ),
+    )
+    plan_hash = compute_request_hash(
+        dummy.compile(planner_bound, f"Decompose the following task: {task_desc}")
+    )
+
+    worker_doc = parse_file("examples/task_worker.scl")
+    records = [
+        {
+            "scenario": "mixed_text",
+            "alias": "beta_default",
+            "provider": "fake",
+            "model": "fake-echo-v1",
+            "request_hash": plan_hash,
+            "reply": {
+                "text": json.dumps(plan_3),
+                "parsed": plan_3,
+                "usage": {"input_tokens": 120, "output_tokens": 90, "requests": 1},
+            },
+        }
+    ]
+    prev_out = ""
+    for st in plan_3["subtasks"]:
+        deps = {"subtask-1": prev_out} if st["id"] == "subtask-2" else (
+            {"subtask-2": prev_out} if st["id"] == "subtask-3" else {}
+        )
+        w_bound = bind(
+            worker_doc,
+            RuntimeContext({"data": {"subtask": st, "dependency_outputs": deps}}),
+        )
+        w_hash = compute_request_hash(
+            dummy.compile(w_bound, f"Execute subtask: {st['title']}\n{st['description']}")
+        )
+        out_text = f"Completed {st['id']}"
+        prev_out = out_text
+        w_reply = {
+            "subtask_id": st["id"],
+            "status": "completed",
+            "output": out_text,
+            "confidence": 0.95,
+            "notes": "ok",
+        }
+        records.append(
+            {
+                "scenario": "mixed_text",
+                "alias": "alpha_default" if st["id"] == "subtask-1" else "beta_default",
+                "provider": "fake",
+                "model": "fake-echo-v1",
+                "request_hash": w_hash,
+                "reply": {
+                    "text": json.dumps(w_reply),
+                    "parsed": w_reply,
+                    "usage": {"input_tokens": 60, "output_tokens": 40, "requests": 1},
+                },
+            }
+        )
+
+    fixture_path = tmp_path / "three_sub.json"
+    fixture_path.write_text(json.dumps({"version": "1.0", "records": records}), encoding="utf-8")
+
+    # 1. Default max_hops=10 completes all 3 subtasks cleanly (6 protocol hops)
+    res_ok = await run_task_pipeline_stages(
+        task_description=task_desc,
+        mode="replay",
+        task_key="mixed_text",
+        replay_file=fixture_path,
+    )
+    assert res_ok["ok"] is True
+    assert res_ok["error"] is None
+    assert res_ok["breaker_status"]["tripped"] is False
+    assert res_ok["breaker_status"]["max_hops"] == 10
+    assert res_ok["metric_cards"]["hops"] == 6
+    assert len(res_ok["subtask_results"]) == 3
+
+    # 2. Explicit max_hops=5 still trips circuit breaker cleanly
+    res_halt = await run_task_pipeline_stages(
+        task_description=task_desc,
+        mode="replay",
+        task_key="mixed_text",
+        replay_file=fixture_path,
+        max_hops=5,
+    )
+    assert res_halt["ok"] is True
+    assert res_halt["breaker_status"]["tripped"] is True
+    assert res_halt["breaker_status"]["max_hops"] == 5
+    assert "HopLimitExceeded" in str(res_halt["error"])
 
 
 @pytest.mark.asyncio
