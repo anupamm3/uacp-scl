@@ -60,7 +60,7 @@ def test_compile_financial_auditor_snapshot(snapshot: object) -> None:
     assert compiled.model == "gemini-2.0-flash"
     assert compiled.output_mode == "native_schema"
     assert compiled.system is not None
-    assert "Senior Forensic Financial Auditor" in compiled.system
+    assert "Payment-Pipeline Data Integrity & Remediation Engineer" in compiled.system
     assert "Profile: financial_auditor" in compiled.system
 
     # Verify examples and data block in messages

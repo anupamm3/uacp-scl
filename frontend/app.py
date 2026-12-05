@@ -673,7 +673,7 @@ with tab_run:
                         detail_slot = detail_slots[stage_name]
                         with detail_slot.expander(
                             f"{stage_name} output",
-                            expanded=(stage_name in ("Plan", "Assign")),
+                            expanded=False,
                         ):
                             if stage_name == "Plan" and isinstance(payload, list):
                                 _render_plan_table(payload)
@@ -908,7 +908,8 @@ with tab_how:
     st.markdown(
         "\n".join(
             [
-                "1. **Task:** User submits a goal (ledger audit-and-fix, mixed text, or simple).",
+                "1. **Task:** User submits a goal (payment-event data audit & auto-patch, "
+                "bug diagnosis + Python fix/tests, or simple utility).",
                 "2. **Planner:** `TaskDivisionCoordinator` compiles `examples/task_planner.scl` "
                 "into an acyclic DAG of subtasks.",
                 "3. **Difficulty Scores:** AI scores map to 1-5 and adjust for input size, "

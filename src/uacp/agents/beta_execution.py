@@ -1,13 +1,13 @@
-"""Agent Beta — code generation and remediation execution agent.
+"""Agent Beta — code generation and payment-pipeline dataset remediation execution agent.
 
 Adheres strictly to UACP-SCL specifications:
-- Declares abilities (code_gen, verification, complexity_level=5, cost_hint) in one config place.
+- Declares abilities (code_generation, verification, complexity_level, cost_hint) centrally.
 - Reads findings dynamically from the key specified in the task message (default 'findings.v1').
 - Validates Whiteboard cryptographic integrity via verify_chain and refuses on tampering.
 - Treats all Whiteboard artifacts and external inputs as untrusted data inputs.
-- Validates code with AST static_check before sandboxing.
+- Validates generated Python patch code with AST static_check before sandboxing.
 - Executes remediation code inside an isolated subprocess sandbox.
-- Re-runs find_anomalies_baseline to verify complete resolution.
+- Re-runs find_anomalies_baseline to verify complete dataset resolution.
 - Enforces an automated repair loop (1 retry) on failure, reporting honest failure.
 - Persists validated FinalReport under 'final_report.v1' on the Whiteboard.
 """
@@ -51,7 +51,7 @@ from uacp.protocol.router import Router
 BETA_CAPABILITIES: list[Capability] = [
     Capability(
         name="ledger_remediation",
-        description="Generates, sandboxes, and verifies Python ledger remediation code.",
+        description="Generates, sandboxes, and verifies Python payment-pipeline patch code.",
         strengths=["code_generation", "verification"],
         complexity_level=5,
         cost_hint=0.4,
@@ -77,7 +77,7 @@ def _find_default_scl_path() -> Path:
 
 
 class VerificationDetails(BaseModel):
-    """Post-remediation ledger verification results."""
+    """Post-remediation dataset verification results."""
 
     model_config = ConfigDict(extra="ignore")
 
@@ -85,7 +85,7 @@ class VerificationDetails(BaseModel):
         ...,
         description="Whether baseline anomaly check confirmed all anomalies were resolved.",
     )
-    details: str = Field(..., description="Forensic verification details or reason for failure.")
+    details: str = Field(..., description="Verification details or reason for failure.")
 
 
 class FinalReport(BaseModel):
@@ -97,7 +97,7 @@ class FinalReport(BaseModel):
     anomalies_found: int = Field(
         default=0,
         ge=0,
-        description="Total anomalies detected prior to remediation.",
+        description="Total data corruption anomalies detected prior to remediation.",
     )
     anomalies_mitigated: int = Field(
         default=0,
@@ -106,7 +106,7 @@ class FinalReport(BaseModel):
     )
     code_sha256: str = Field(
         default="",
-        description="SHA-256 digest of executed Python remediation code.",
+        description="SHA-256 digest of executed Python patch code.",
     )
     verification: VerificationDetails = Field(
         ...,
@@ -114,7 +114,7 @@ class FinalReport(BaseModel):
     )
     residual_risks: list[str] = Field(
         default_factory=list,
-        description="Documented operational or financial residual risks.",
+        description="Documented operational or data pipeline residual risks.",
     )
     metadata: dict[str, Any] = Field(
         default_factory=dict,
@@ -126,7 +126,7 @@ class FinalReport(BaseModel):
 
 
 class BetaExecutionAgent(Agent):
-    """Agent Beta — code generation and sandboxed remediation agent."""
+    """Agent Beta — Python patch generation and sandboxed remediation agent."""
 
     abilities: ClassVar[list[Capability]] = BETA_CAPABILITIES
 
@@ -477,7 +477,7 @@ class BetaExecutionAgent(Agent):
 
         if verification_passed:
             verif_details = (
-                "Verification passed: 0 baseline anomalies remaining in corrected ledger."
+                "Verification passed: 0 baseline anomalies remaining in patched event dataset."
             )
         else:
             verif_details = (

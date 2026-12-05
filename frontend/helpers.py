@@ -313,7 +313,7 @@ def get_example_tasks(
     return {
         "ledger_audit": {
             "key": "ledger_audit",
-            "label": "Ledger audit & remediation (with dataset size)",
+            "label": "Data Pipeline Bug Audit & Auto-Patch (with dataset size)",
             "description": bench_cfg.task_description,
             "has_ledger": True,
             "size_options": size_options,
@@ -321,11 +321,12 @@ def get_example_tasks(
         },
         "mixed_text": {
             "key": "mixed_text",
-            "label": "Text-only mixed-difficulty task",
+            "label": "Bug Diagnosis + Python Fix & Unit Tests (mixed difficulty)",
             "description": (
-                "Analyze the quarterly risk report for strategic policy gaps, compliance "
-                "blind spots, and systemic risks, then draft a concise 3-bullet executive "
-                "memo and formatted action checklist."
+                "Analyze why a paginated API response cache can return duplicate or stale items "
+                "when new records are inserted between page requests, explain the root cause and "
+                "fix strategy, then write a clean Python cursor-pagination helper with type hints "
+                "and pytest unit tests."
             ),
             "has_ledger": False,
             "size_options": [],
@@ -333,10 +334,10 @@ def get_example_tasks(
         },
         "simple_single": {
             "key": "simple_single",
-            "label": "Simple single-subtask task",
+            "label": "Python Input Validator Utility (simple single-subtask)",
             "description": (
-                "Summarize in two sentences why double-entry bookkeeping requires total "
-                "debits to equal total credits."
+                "Write a Python helper function to validate an email format and check minimum "
+                "password rules (8+ characters, 1 number, 1 uppercase), plus 4 sample test cases."
             ),
             "has_ledger": False,
             "size_options": [],
@@ -1056,6 +1057,7 @@ async def run_task_pipeline_stages(
         example_tasks = get_example_tasks(benchmark_config_path)
         alpha_alias = bench_cfg.alpha_alias
         beta_alias = bench_cfg.beta_alias
+        planner_alias = bench_cfg.planner_alias or beta_alias
         max_hops = int((rules.get("limits") or {}).get("max_hops", 5))
         max_rounds = int((rules.get("limits") or {}).get("max_negotiation_rounds", 2))
         max_load = int((rules.get("limits") or {}).get("max_agent_load", 5))
@@ -1069,6 +1071,7 @@ async def run_task_pipeline_stages(
                 dataset_size, benchmark_config_path=benchmark_config_path
             )
 
+        planner_raw: Adapter | None = None
         if mode == "live":
             status = get_live_mode_status(
                 models_config_path=models_config_path,
@@ -1079,6 +1082,8 @@ async def run_task_pipeline_stages(
                 return {"ok": False, "error": status["message"]}
             alpha_raw = get_adapter(alpha_alias)
             beta_raw = get_adapter(beta_alias)
+            if planner_alias not in (alpha_alias, beta_alias):
+                planner_raw = get_adapter(planner_alias)
         else:
             scenario_key = _detect_scenario_key(
                 task_key=task_key,
@@ -1092,6 +1097,13 @@ async def run_task_pipeline_stages(
                 alpha_alias=alpha_alias,
                 beta_alias=beta_alias,
             )
+            if planner_alias not in (alpha_alias, beta_alias):
+                _, planner_raw = _load_replay_adapters_for_scenario(
+                    replay_path=resolve_repo_path(replay_file),
+                    scenario_key=scenario_key,
+                    alpha_alias=alpha_alias,
+                    beta_alias=planner_alias,
+                )
 
         wait_acc = _RunWaitAccumulator()
         alpha_tracked = BenchmarkTrackingAdapter(
@@ -1110,6 +1122,16 @@ async def run_task_pipeline_stages(
             wait_acc=wait_acc,
             clock=clock,
         )
+        planner_tracked: BenchmarkTrackingAdapter | None = None
+        if planner_raw is not None:
+            planner_tracked = BenchmarkTrackingAdapter(
+                planner_raw,
+                alias=planner_alias,
+                agent_id="planner",
+                model_id=str((models_map.get(planner_alias) or {}).get("model_id", "")),
+                wait_acc=wait_acc,
+                clock=clock,
+            )
 
         raw_wb = InMemoryWhiteboardBackend()
         session_id = await raw_wb.create_session(ttl_s=3600.0, max_hops=max_hops)
@@ -1191,8 +1213,25 @@ async def run_task_pipeline_stages(
         transport.register_agent("alpha", _alpha_transport)
         transport.register_agent("beta", _beta_transport)
 
+        if planner_alias == alpha_alias:
+            planner_agent: Any = alpha_agent
+            planner_call_tracker = alpha_tracked
+        elif planner_alias == beta_alias or planner_tracked is None:
+            planner_agent = beta_agent
+            planner_call_tracker = beta_tracked
+        else:
+            planner_agent = AlphaResearchAgent(
+                agent_id="planner",
+                scl_path=resolve_repo_path("examples/task_planner.scl"),
+                adapter=planner_tracked,
+                alias=planner_alias,
+                whiteboard=coord_wb,
+                router=router,
+            )
+            planner_call_tracker = planner_tracked
+
         coordinator = TaskDivisionCoordinator(
-            planner_agent=alpha_agent,
+            planner_agent=planner_agent,
             worker_agents={"alpha": alpha_agent, "beta": beta_agent},
             router=router,
             whiteboard=coord_wb,
@@ -1203,10 +1242,14 @@ async def run_task_pipeline_stages(
         t0 = clock()
         halted_error: str | None = None
 
-        async with track_sleep_waits([alpha_raw, beta_raw], clock, wait_acc):
+        sleep_adapters = [alpha_raw, beta_raw]
+        if planner_raw is not None:
+            sleep_adapters.append(planner_raw)
+
+        async with track_sleep_waits(sleep_adapters, clock, wait_acc):
             # Stage 1: Plan
             _emit("Plan", "running", None)
-            alpha_tracked.current_intent = "task_planning"
+            planner_call_tracker.current_intent = "task_planning"
             plan = await coordinator.decompose_task(task_description)
             input_chars = len(task_description)
             plan_rows = build_plan_table_rows(
@@ -1367,7 +1410,7 @@ async def run_task_pipeline_stages(
                             executor=executor_id,
                             status="completed" if report.audit_complete else "failed",
                             output=(
-                                f"Detected {report.total_anomalies} anomalies "
+                                f"Detected {report.total_anomalies} data corruption anomalies "
                                 f"across {report.metadata.get('processed_chunks', 0)} chunk(s)."
                             ),
                             confidence=1.0 if report.audit_complete else 0.5,
@@ -1463,6 +1506,8 @@ async def run_task_pipeline_stages(
             total_repairs = schema_repairs + code_repairs
 
             all_calls = [*alpha_tracked.calls, *beta_tracked.calls]
+            if planner_tracked is not None:
+                all_calls.extend(planner_tracked.calls)
             timeline_rows = build_message_timeline_rows(events)
             breaker_status = evaluate_circuit_breaker_status(events, max_hops=max_hops)
             if halted_error and not breaker_status["tripped"]:

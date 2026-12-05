@@ -4,9 +4,9 @@
 # ─────────────────────────────────────────────────────────────────────────────
 
 task_description: >-
-  Perform a comprehensive forensic financial audit of the transaction ledger,
-  identify all anomalies (rounding drift, duplicate IDs, sign flips, missing counterparts),
-  and generate verified Python remediation code to resolve them.
+  Audit a structured multi-batch payment event dataset for data corruption
+  (rounding drift, duplicate IDs, sign flips, missing counterpart records)
+  and generate verified Python patch code to fix them.
 
 models:
   alpha_alias: "alpha_default"

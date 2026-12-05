@@ -1,6 +1,6 @@
 """Agent Alpha — research / analysis agent.
 
-Forensic financial analysis agent adhering to UACP-SCL specifications.
+Payment-pipeline data integrity analysis agent adhering to UACP-SCL specifications.
 Integrates batch chunking, Whiteboard persistence under 'findings.v1',
 rate-limit resilience, and downstream delegation to Agent Beta.
 """
@@ -34,7 +34,7 @@ from uacp.protocol.router import Router
 ALPHA_CAPABILITIES: list[Capability] = [
     Capability(
         name="financial_audit",
-        description="Forensic financial transaction auditing and anomaly detection.",
+        description="Payment-pipeline data integrity analysis and corruption detection.",
         strengths=["analysis", "pattern_detection"],
         complexity_level=3,
         cost_hint=0.2,
@@ -74,15 +74,15 @@ def _estimate_difficulty(anomalies: list[Finding]) -> int:
 
 
 class Finding(BaseModel):
-    """Structured forensic anomaly finding."""
+    """Structured payment-pipeline data integrity finding."""
 
     model_config = ConfigDict(extra="ignore")
 
-    id: str = Field(..., description="Transaction identifier.")
+    id: str = Field(..., description="Payment event record identifier.")
     batch: str = Field(default="BATCH-DEFAULT", description="Batch identifier.")
     delta: float = Field(default=0.0, description="Numerical discrepancy or delta.")
-    type: str = Field(default="anomaly", description="Classification of anomaly.")
-    evidence: str = Field(default="", description="Forensic evidence or explanatory notes.")
+    type: str = Field(default="anomaly", description="Classification of data corruption anomaly.")
+    evidence: str = Field(default="", description="Diagnostic evidence or explanatory notes.")
     difficulty: int | None = Field(
         default=None,
         ge=1,
@@ -125,7 +125,7 @@ class Finding(BaseModel):
 
 
 class FindingsReport(BaseModel):
-    """Aggregated audit findings report stored on Whiteboard under 'findings.v1'."""
+    """Aggregated data integrity audit findings stored on Whiteboard under 'findings.v1'."""
 
     model_config = ConfigDict(extra="ignore")
 
@@ -242,7 +242,7 @@ def _extract_anomalies_from_result(
 
 
 class AlphaResearchAgent(Agent):
-    """Forensic financial research and analysis agent."""
+    """Payment-pipeline data integrity research and analysis agent."""
 
     abilities: ClassVar[list[Capability]] = ALPHA_CAPABILITIES
 
@@ -324,16 +324,17 @@ class AlphaResearchAgent(Agent):
         self,
         ledger: list[dict[str, Any]],
         instruction: str = (
-            "Analyze the transactions and identify any anomalies or compliance violations."
+            "Inspect the multi-batch payment event dataset and identify any data "
+            "corruption anomalies."
         ),
         session_id: str | None = None,
         entries_per_batch: int | None = None,
         max_llm_calls: int | None = None,
     ) -> tuple[FindingsReport, Usage, int]:
-        """Audit a ledger by chunking, merging anomalies, and de-duplicating by (batch, id).
+        """Audit an event dataset by chunking, merging, and de-duplicating by (batch, id).
 
         Args:
-            ledger: List of transaction entries.
+            ledger: List of payment event record entries.
             instruction: Task instructions.
             session_id: Optional Whiteboard session identifier.
             entries_per_batch: Optional override for entries per chunk.
@@ -406,11 +407,11 @@ class AlphaResearchAgent(Agent):
 
     async def analyze(
         self,
-        instruction: str = "Analyze transactions for anomalies",
+        instruction: str = "Inspect payment event records for data corruption anomalies",
         payload: dict[str, Any] | None = None,
         session_id: str | None = None,
     ) -> FindingsReport:
-        """Direct call method analyzing ledger or text payload and returning FindingsReport."""
+        """Analyze an event dataset or text payload and return a FindingsReport."""
         data = dict(payload or {})
         ledger = _extract_ledger(data)
         if ledger is not None:
@@ -518,7 +519,9 @@ class AlphaResearchAgent(Agent):
                 recipient=Party(agent_id="beta"),
                 intent=Intent.task_delegation,
                 payload=TaskDelegationPayload(
-                    instruction="Mitigate the detected financial anomalies in findings.v1",
+                    instruction=(
+                        "Mitigate the detected payment-pipeline data anomalies in findings.v1"
+                    ),
                     whiteboard_session_ref=session_id,
                 ).model_dump(),
             )
@@ -529,8 +532,8 @@ class AlphaResearchAgent(Agent):
         task_result = TaskResultPayload(
             status=report.status,
             summary=(
-                f"Audit by {self.agent_id}: {report.total_anomalies} anomalies detected "
-                f"({report.status}, calls={usage.requests}, repairs={repairs})"
+                f"Data integrity audit by {self.agent_id}: {report.total_anomalies} anomalies "
+                f"detected ({report.status}, calls={usage.requests}, repairs={repairs})"
             ),
             result_ref="findings.v1",
         )

@@ -796,7 +796,7 @@ async def test_replay_pipeline_offline_and_missing_fixture(
                 "records": [
                     {
                         "scenario": "simple_single",
-                        "alias": "alpha_default",
+                        "alias": "beta_default",
                         "provider": "fake",
                         "model": "fake-echo-v1",
                         "request_hash": plan_hash,
@@ -842,6 +842,87 @@ async def test_replay_pipeline_offline_and_missing_fixture(
     assert res["metric_cards"]["total_tokens"] == 260
     assert res["metric_cards"]["llm_calls"] == 2
     assert res["breaker_status"]["tripped"] is False
+
+
+@pytest.mark.asyncio
+async def test_recorded_tech_presets_offline_replay(monkeypatch: pytest.MonkeyPatch) -> None:
+    """All 3 software-engineering presets are valid and replay accurately offline."""
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    monkeypatch.delenv("GROQ_API_KEY", raising=False)
+
+    examples = get_example_tasks()
+    assert list(examples.keys()) == ["ledger_audit", "mixed_text", "simple_single"]
+
+    p1 = examples["ledger_audit"]
+    assert p1["label"] == "Data Pipeline Bug Audit & Auto-Patch (with dataset size)"
+    assert p1["has_ledger"] is True
+    assert p1["size_options"] == ["small", "medium", "large"]
+    assert "payment event dataset" in p1["description"]
+
+    p2 = examples["mixed_text"]
+    assert p2["label"] == "Bug Diagnosis + Python Fix & Unit Tests (mixed difficulty)"
+    assert p2["has_ledger"] is False
+    assert p2["size_options"] == []
+    assert "paginated API response cache" in p2["description"]
+
+    p3 = examples["simple_single"]
+    assert p3["label"] == "Python Input Validator Utility (simple single-subtask)"
+    assert p3["has_ledger"] is False
+    assert p3["size_options"] == []
+    assert "validate an email format" in p3["description"]
+
+    # Preset 1: structured dataset + sandbox verification
+    res1 = await run_task_pipeline_stages(
+        task_description=p1["description"],
+        mode="replay",
+        task_key="ledger_audit",
+        dataset_size="small",
+    )
+    assert res1["ok"] is True
+    assert res1["error"] is None
+    assert len(res1["plan_rows"]) == 2
+    assert res1["assignment_rows"][0]["Chosen Agent"] == "alpha"
+    assert res1["assignment_rows"][1]["Chosen Agent"] == "beta"
+    assert res1["final_report"]["verification"]["passed"] is True
+    assert "Verification:** passed=True" in res1["merged_output"]
+
+    # Preset 2: mixed difficulty splits high-complexity analysis -> alpha, code/tests -> beta
+    res2 = await run_task_pipeline_stages(
+        task_description=p2["description"],
+        mode="replay",
+        task_key="mixed_text",
+    )
+    assert res2["ok"] is True
+    assert res2["error"] is None
+    assert len(res2["plan_rows"]) == 2
+    assert res2["plan_rows"][0]["Title"] == "Pagination Cache Bug Root-Cause Analysis"
+    assert res2["plan_rows"][0]["Adjusted Difficulty"] == 4
+    assert res2["plan_rows"][1]["Title"] == "Cursor-Pagination Helper & Pytest Suite"
+    assert res2["plan_rows"][1]["Adjusted Difficulty"] in (2, 3)
+    assert "subtask-1" in res2["plan_rows"][1]["Dependencies"]
+    assert res2["assignment_rows"][0]["Chosen Agent"] == "alpha"
+    assert "level 3 < difficulty 4" in res2["assignment_rows"][0]["Other Candidates Considered"]
+    assert res2["assignment_rows"][1]["Chosen Agent"] == "beta"
+
+    # Preset 3: single simple subtask runs exclusively on beta with 0 alpha calls/tokens
+    res3 = await run_task_pipeline_stages(
+        task_description=p3["description"],
+        mode="replay",
+        task_key="simple_single",
+    )
+    assert res3["ok"] is True
+    assert res3["error"] is None
+    assert len(res3["plan_rows"]) == 1
+    assert res3["plan_rows"][0]["Title"] == "Email & Password Input Validator + Tests"
+    assert res3["plan_rows"][0]["Adjusted Difficulty"] == 2
+    assert res3["assignment_rows"][0]["Chosen Agent"] == "beta"
+    by_agent3 = {r["Agent"]: r for r in res3["per_agent_rows"]}
+    assert by_agent3["alpha"]["Subtasks Handled"] == 0
+    assert by_agent3["alpha"]["LLM Calls"] == 0
+    assert by_agent3["alpha"]["Tokens"] == 0
+    assert by_agent3["beta"]["Subtasks Handled"] == 1
+    assert by_agent3["beta"]["LLM Calls"] >= 1
+    assert by_agent3["beta"]["Tokens"] > 0
 
 
 @pytest.mark.asyncio

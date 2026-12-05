@@ -18,16 +18,16 @@
 
   <example>
     <input>
-      Subtask: {"id": "subtask-1", "title": "Audit Checks", "description": "Verify double-entry balance."}
+      Subtask: {"id": "subtask-1", "title": "Pagination Helper Unit Tests", "description": "Write pytest unit tests verifying cursor pagination skips no records."}
       Dependencies: {}
     </input>
     <output>
       {
         "subtask_id": "subtask-1",
         "status": "completed",
-        "output": "Audit completed. Found 2 rounding imbalances totaling $0.45.",
-        "confidence": 0.95,
-        "notes": "Verified against 100 rows."
+        "output": "Implemented 4 pytest unit tests covering empty pages, single-page results, cursor continuation, and concurrent inserts.",
+        "confidence": 0.96,
+        "notes": "All edge cases covered cleanly."
       }
     </output>
   </example>
