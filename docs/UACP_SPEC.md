@@ -59,7 +59,8 @@ Every message transmitted over UACP has a standardized envelope with metadata fo
 
 - **`Party`**:
   - `agent_id` (`string`): Unique name/ID of the agent (e.g., `"agent_alpha"`).
-  - `engine` (`string`): LLM engine or provider alias powering the agent (e.g., `"alpha_default:gemini"`).
+  - `engine` (`string`): LLM engine or provider alias powering the agent (default `"default"`, e.g., `"alpha_default:gemini"`).
+  - `capability` (`string | null`): Optional target capability name for dynamic registry-based routing.
 - **`CircuitBreakerState`**:
   - `max_hops` (`integer`): Maximum permissible hops in the delegation chain (default `5`).
   - `current_hop` (`integer`): Hop index reached by the message (starts at `0`).
@@ -95,9 +96,15 @@ UACP defines eight standard intents. Each intent pairs with a typed payload mode
    - `result_ref` (`string | null`): Whiteboard reference key or URI for structured result data.
 
 3. **`NegotiatePayload`**:
-   - `proposal` (`object | string`): Proposed parameters, batch size, or schema constraints.
-   - `constraints` (`object | list | null`): Active constraints limiting feasible configurations.
-   - `round` (`integer`): Negotiation iteration number (defaults to 1).
+   - `task` (`string`): Capability name or task description.
+   - `constraints` (`object | list[string] | null`): Active constraints (`deadline_s`, `max_tokens`, `required_schema`, `complexity`, etc.).
+   - `round` (`integer`): Negotiation iteration number (1-indexed, defaults to `1`).
+   - `action` (`string`): Negotiation action (`"propose"`, `"accept"`, `"counter"`, `"reject"`).
+   - `modified_constraints` (`object | null`): Revised constraints when `action == "counter"`.
+   - `reason_code` (`string | null`): Machine-readable reason code on rejection or counter.
+   - `reason` (`string | null`): Human-readable explanation.
+   - `whiteboard_session_ref` (`string | null`): Optional associated Whiteboard session reference.
+   - `proposal` (`object | string | null`): Legacy proposal alias preserved for backward compatibility.
 
 4. **`ErrorPayload`**:
    - `code` (`integer`): Error code.
@@ -105,9 +112,13 @@ UACP defines eight standard intents. Each intent pairs with a typed payload mode
    - `data` (`any`): Optional contextual diagnostic metadata.
 
 5. **`HandoffPayload`**:
-   - `target_agent` (`string`): Destination agent ID.
-   - `reason` (`string`): Operational explanation for handoff.
-   - `context_ref` (`string | null`): Session state or memory reference.
+   - `whiteboard_session_ref` (`string`): Target Whiteboard session ID holding shared state.
+   - `last_hash` (`string`): Latest Whiteboard SHA-256 hash chain tip to verify before acceptance.
+   - `summary` (`string`): Summary of work completed or context transferred.
+   - `next_action` (`string | null`): Recommended next action for the new owner agent.
+   - `metadata` (`object`): Optional auxiliary handoff metadata.
+   - `target_agent` (`string`): Destination agent ID receiving responsibility.
+   - `reason` (`string`): Legacy handoff reason (aliased to `summary` for backward compatibility).
 
 6. **`CapabilityQueryPayload`**:
    - `query` (`list[string]`): List of capability keys queried.
@@ -408,6 +419,86 @@ sequenceDiagram
         Note over PrevOwner,NewOwner: Ownership NOT transferred
     end
 ```
+
+---
+
+## 9. Complexity-Based Multi-Agent Task Planning & Division
+
+When confronted with large, ambiguous, or multi-faceted objectives, multi-agent systems require systematic DAG decomposition, complexity scoring, bilateral negotiation, and capability-aware routing rather than monolithic prompt execution (`src/uacp/agents/task_division.py`, `src/uacp/runner/task_division_runner.py`).
+
+### 9.1 Data Models & Schemas
+
+#### 1. `Subtask` Model
+| Field | Type | Description |
+|---|---|---|
+| `id` | `string` | Unique subtask identifier in DAG (e.g., `"subtask-1"`). |
+| `title` | `string` | Short descriptive name. |
+| `description` | `string` | Detailed execution instructions. |
+| `complexity_score` | `integer` (`1..10`) | Estimated cognitive or computational difficulty score. |
+| `complexity_tier` | `ComplexityTier` | Tier category: `"low"` (1–4), `"medium"` (5–6), `"high"` (7–10). |
+| `required_capability` | `string` | Required capability name advertised by candidate agents. |
+| `estimated_tokens` | `integer` | Estimated token consumption budget (default `800`). |
+| `depends_on` | `list[string]` | Predecessor subtask IDs forming the directed acyclic graph. |
+| `proposed_assignee` | `string` | Candidate agent ID proposed to execute the subtask (e.g., `"alpha"`, `"beta"`). |
+
+#### 2. `TaskPlan` Model
+| Field | Type | Description |
+|---|---|---|
+| `task_summary` | `string` | High-level summary of the overall task. |
+| `subtasks` | `list[Subtask]` | Non-empty list of decomposed subtasks validated for acyclic DAG structure via Kahn's algorithm (`validate_dag_structure`, sorted by `get_topological_order()`). |
+
+#### 3. Supporting Execution Models
+- **`SubtaskAssignment`**: `subtask_id`, `assigned_to`, `complexity_score`, `complexity_tier`, `negotiation_rounds`, `status`.
+- **`SubtaskResult`**: `subtask_id`, `executor`, `status` (`"completed"` | `"failed"`), `output`, `confidence` (`0.0..1.0`), `notes`, `execution_time_s`.
+- **`DivisionSummary`**: `task_summary`, `total_subtasks`, `subtasks_per_agent`, `avg_complexity_per_agent`, `negotiation_rounds`, `total_hops`, `total_tokens`, `repairs`, `wall_time_seconds`, `completion_rate`, `merged_output`.
+
+### 9.2 Cognitive Tiering & Routing Matrix (`ComplexityNegotiationPolicy`)
+
+| Complexity Tier | Score Range | Ideal Capabilities | Routing Target | Typical Tasks |
+|---|:---:|---|---|---|
+| **High** | 7–10 | Deep reasoning, forensic analysis, multi-criteria synthesis | **Agent Alpha** (Deep Tier / Gemini) | Ledger forensic audit, anomaly detection, final compliance attestation |
+| **Medium** | 5–6 | Script generation, data transformation, schema alignment | **Agent Beta** (Fast Tier / Groq) | Remediation scripts, schema transformations, code synthesis |
+| **Low** | 1–4 | Data extraction, formatting, routine parsing | **Agent Beta** (Fast Tier / Groq / Ollama) | Table parsing, JSON validation, ledger formatting |
+
+*Routing Note*: Under `ComplexityNegotiationPolicy`, subtasks scoring $\ge 7$ (or tier `"high"`) route to Alpha (if proposed to Beta, Beta counter-proposes reassignment to Alpha), while subtasks scoring $< 7$ prefer Beta to offload tokens to the fast tier.
+
+### 9.3 Task Division Sequence Diagram
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor Coordinator as TaskDivisionCoordinator
+    participant Alpha as Agent Alpha (Planner & Deep Tier)
+    participant Router as UACP Router / Breaker
+    participant Beta as Agent Beta (Execution Worker)
+    participant WB as Shared Whiteboard
+
+    Coordinator->>Alpha: Decompose task using task_planner.scl
+    Alpha->>Alpha: Generate Subtask list & Complexity Scores (1..10)
+    Alpha-->>Coordinator: Return TaskPlan (DAG validated)
+    Coordinator->>WB: Write "task_plan.v1"
+
+    loop For each Subtask in topological dependency order
+        Coordinator->>Router: send(uacp.negotiate, proposal)
+        alt High Complexity (>= 7)
+            Router->>Alpha: Negotiate via ComplexityNegotiationPolicy
+            Alpha-->>Router: uacp.negotiate (accept)
+            Coordinator->>WB: Record "assignments.v1"
+            Coordinator->>Alpha: Delegate & execute subtask using task_worker.scl
+            Alpha->>WB: Write "subtask_result.<id>"
+        else Low / Medium Complexity (< 7)
+            Router->>Beta: Negotiate via ComplexityNegotiationPolicy
+            Beta-->>Router: uacp.negotiate (accept)
+            Coordinator->>WB: Record "assignments.v1"
+            Coordinator->>Beta: Delegate & execute subtask using task_worker.scl
+            Beta->>WB: Write "subtask_result.<id>"
+        end
+    end
+
+    Coordinator->>WB: Write "merged_result.v1" & "division_summary.v1"
+    WB-->>Coordinator: Verified SHA-256 state chain
+```
+
 
 
 

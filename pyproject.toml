@@ -40,6 +40,7 @@ server = ["fastapi", "uvicorn"]
 ui = ["streamlit"]
 embeddings = ["sentence-transformers", "networkx"]
 redis = ["redis", "fakeredis"]
+docs = ["mkdocs", "mkdocs-material"]
 dev = [
     "pytest",
     "pytest-asyncio",

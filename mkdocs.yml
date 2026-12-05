@@ -1,0 +1,61 @@
+site_name: UACP-SCL Documentation
+site_description: Unified Agent Communication Protocol & Semantic Context Layer
+site_author: UACP-SCL Contributors
+docs_dir: docs
+
+theme:
+  name: material
+  palette:
+    - scheme: default
+      primary: indigo
+      accent: deep purple
+      toggle:
+        icon: material/brightness-7
+        name: Switch to dark mode
+    - scheme: slate
+      primary: indigo
+      accent: deep purple
+      toggle:
+        icon: material/brightness-4
+        name: Switch to light mode
+  features:
+    - navigation.tabs
+    - navigation.sections
+    - navigation.top
+    - content.code.copy
+
+markdown_extensions:
+  - admonition
+  - pymdownx.details
+  - pymdownx.highlight:
+      anchor_linenums: true
+  - pymdownx.superfences:
+      custom_fences:
+        - name: mermaid
+          class: mermaid
+          format: !!python/name:pymdownx.superfences.fence_code_format
+  - pymdownx.inlinehilite
+  - pymdownx.snippets
+  - pymdownx.arithmatex:
+      generic: true
+  - tables
+  - toc:
+      permalink: true
+
+nav:
+  - Home: index.md
+  - Specifications:
+      - SCL Language Spec: SCL_SPEC.md
+      - UACP Protocol Spec: UACP_SPEC.md
+  - Architecture:
+      - System Blueprint: ARCHITECTURE.md
+      - Design Decisions: DECISIONS.md
+  - Evaluation:
+      - Benchmark Results: EVAL_RESULTS.md
+  - Presentation Demo:
+      - Demo Walkthrough Script: DEMO_SCRIPT.md
+  - Tutorials:
+      - 01. Write Your First SCL: tutorials/01_write_your_first_scl.md
+      - 02. Run Across Providers: tutorials/02_run_one_agent_two_providers.md
+      - 03. Build a New Agent: tutorials/03_build_a_new_agent.md
+      - 04. Add a New Adapter: tutorials/04_add_a_new_adapter.md

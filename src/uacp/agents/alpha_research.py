@@ -323,7 +323,9 @@ class AlphaResearchAgent(Agent):
     async def audit_ledger(
         self,
         ledger: list[dict[str, Any]],
-        instruction: str = "Analyze the transactions and identify any anomalies or compliance violations.",
+        instruction: str = (
+            "Analyze the transactions and identify any anomalies or compliance violations."
+        ),
         session_id: str | None = None,
         entries_per_batch: int | None = None,
         max_llm_calls: int | None = None,
@@ -461,12 +463,16 @@ class AlphaResearchAgent(Agent):
                 session_id=session_id,
             )
         else:
-            runtime_data = dict(message.payload.get("data") or message.payload.get("runtime_data", {}) or {})
+            raw_runtime = message.payload.get("data") or message.payload.get("runtime_data") or {}
+            runtime_data = dict(raw_runtime)
             if "ledger_v1" not in runtime_data:
                 runtime_data["ledger_v1"] = []
             if "runtime" not in runtime_data:
                 runtime_data["runtime"] = {"payload": {"ledger_v1": []}}
-            elif isinstance(runtime_data["runtime"], dict) and "payload" not in runtime_data["runtime"]:
+            elif (
+                isinstance(runtime_data["runtime"], dict)
+                and "payload" not in runtime_data["runtime"]
+            ):
                 runtime_data["runtime"]["payload"] = {"ledger_v1": []}
             elif isinstance(runtime_data["runtime"].get("payload"), dict):
                 runtime_data["runtime"]["payload"].setdefault("ledger_v1", [])

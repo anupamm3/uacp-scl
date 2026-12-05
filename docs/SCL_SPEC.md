@@ -73,13 +73,20 @@ dotted_path    := [a-zA-Z_][a-zA-Z0-9_]* ("." [a-zA-Z_][a-zA-Z0-9_]*)*
 
 ---
 
-## 4. Core Rules
+## 4. Core Rules & Validation
 
 1. **Text Preservation**: Inner text content (including whitespace, line breaks, indentation) is preserved verbatim unless explicitly templated.
-2. **Placeholder Integrity**: Any `{{placeholder}}` token appearing in text templates must resolve to a declared `<variable name="...">`. Unmatched placeholders result in validation errors.
-3. **Identifier Syntax**: Variable names must match regular expression `^[a-z_][a-z0-9_]*$`.
-4. **Attribute Validation**: Unknown attributes raise syntax/validation errors unless a lenient parser flag is explicitly passed.
-5. **Raw JSON Schema Handling**: If `format="json_schema"`, the parser must not parse inner XML tags; all content up to the matching `</output>` is treated as raw JSON Schema (Draft-07).
+2. **Placeholder Integrity**: Any `{{placeholder}}` token appearing in `<identity>`, `<variable>`, `<example>`, or `<output>` bodies must resolve to a declared `<variable name="...">`. Unmatched placeholders result in validation errors.
+3. **Identifier Syntax**: Variable names must match regular expression `^[a-z_][a-z0-9_]*$`, and dotted `source` paths must match `^[a-zA-Z_][a-zA-Z0-9_]*(\.[a-zA-Z_][a-zA-Z0-9_]*)*$`.
+4. **Attribute & Cardinality Validation**:
+   - Exactly one `<identity>` block with a non-empty `profile` attribute is required.
+   - At most one `<output>` element is permitted.
+   - Variable names must be unique within a document.
+   - Unknown attributes raise `SCLSyntaxError` with line/column diagnostics and carets.
+5. **Raw JSON Schema Handling**: If `format="json_schema"`, the parser enters raw-text mode and does not parse inner XML tags; all content up to the matching `</output>` is parsed as a Draft-07 JSON Schema.
+6. **Strict Schema Rules**: Setting `strict="true"` on `<output>` requires `format="json_schema"` and a schema whose root `"type"` is `"object"`.
+7. **Example Schema Conformance**: When an `<example><output>` body is valid JSON and `<output format="json_schema">` defines a valid schema, `validate()` validates the example output against that schema and emits a warning diagnostic on mismatch (`scl lint --strict` exits with code 1 on warnings).
+8. **Prompt-Injection Escaping during Binding**: When runtime data is bound via `bind()`, all XML delimiter characters (`<` and `>`) in bound values are escaped to `&lt;` and `&gt;` before prompt compilation.
 
 ---
 

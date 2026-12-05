@@ -18,19 +18,16 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from typing import Any
 
 import pytest
-
 from examples.data.make_ledger import generate_clean_ledger
+
 from uacp.adapters.base import RateLimited
 from uacp.adapters.fake_adapter import FakeAdapter
 from uacp.agents.alpha_research import (
-    ALPHA_CAPABILITIES,
     AlphaResearchAgent,
     Finding,
     FindingsReport,
-    chunk_ledger,
 )
 from uacp.memory.whiteboard import InMemoryWhiteboardBackend, WhiteboardClient
 from uacp.protocol.capabilities import CapabilityRegistry
@@ -38,7 +35,6 @@ from uacp.protocol.jsonrpc import JSONRPCRequest, JSONRPCResponse, build_respons
 from uacp.protocol.messages import (
     Intent,
     Party,
-    TaskDelegationPayload,
     UACPMessage,
 )
 from uacp.protocol.router import Router
@@ -151,7 +147,7 @@ async def test_alpha_chunking_and_merging() -> None:
         entries_per_batch=20,
     )
 
-    report, usage, repairs = await agent.audit_ledger(clean_ledger)
+    report, usage, _repairs = await agent.audit_ledger(clean_ledger)
 
     assert usage.requests == 3
     assert report.audit_complete is True
@@ -333,7 +329,9 @@ async def test_alpha_rate_limited_retry_success() -> None:
     }
 
     # First attempt raises RateLimited, second succeeds
-    adapter = FakeAdapter(script=[RateLimited("429 Too Many Requests", retry_after=0.01), good_reply])
+    adapter = FakeAdapter(
+        script=[RateLimited("429 Too Many Requests", retry_after=0.01), good_reply]
+    )
     agent = AlphaResearchAgent(
         agent_id="alpha",
         scl_path=SCL_PATH,
@@ -342,7 +340,7 @@ async def test_alpha_rate_limited_retry_success() -> None:
     )
 
     ledger = [{"id": "TX-01", "batch": "BATCH-1", "debit": 10.0, "credit": 0.0}]
-    report, usage, repairs = await agent.audit_ledger(ledger)
+    report, _usage, _repairs = await agent.audit_ledger(ledger)
 
     assert report.status == "success"
     assert report.total_anomalies == 1
