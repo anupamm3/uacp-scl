@@ -773,3 +773,66 @@ async def test_invoke_429_and_quota_guard_sleeps_tracked_in_waited_s(
     # Active time reflects only the 3 * 0.2s = 0.6s HTTP work, excluding all 429 + quota waits.
     active_time_s = compute_active_time(wall_time_s, wait_acc.waited_s)
     assert active_time_s == pytest.approx(0.6, abs=1e-4)
+
+
+@pytest.mark.asyncio
+async def test_openai_compat_json_validate_fallback_does_not_parse_python_slice() -> None:
+    """After json_validate_failed fallback without response_format, items[-1] is not parsed."""
+    attempts = 0
+    python_code = (
+        "def paginate(records: list[dict], limit: int):\n"
+        "    next_cursor = records[-1]['id'] if records else None\n"
+        "    return records[:limit], next_cursor\n"
+    )
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        nonlocal attempts
+        attempts += 1
+        body = json.loads(request.content.decode("utf-8"))
+        if "response_format" in body:
+            return httpx.Response(
+                400,
+                json={
+                    "error": {
+                        "message": "Failed to validate JSON. Please adjust your prompt.",
+                        "type": "invalid_request_error",
+                        "code": "json_validate_failed",
+                    }
+                },
+            )
+        return httpx.Response(
+            200,
+            json={
+                "choices": [
+                    {
+                        "message": {"role": "assistant", "content": python_code},
+                        "finish_reason": "stop",
+                    }
+                ],
+                "usage": {"prompt_tokens": 50, "completion_tokens": 25},
+            },
+        )
+
+    adapter = OpenAICompatAdapter(
+        name="groq",
+        model_id="openai/gpt-oss-20b",
+        api_key="mock-key",
+        http_client=httpx.AsyncClient(transport=httpx.MockTransport(handler)),
+    )
+    compiled = CompiledRequest(
+        provider="groq",
+        model="openai/gpt-oss-20b",
+        messages=[Message(role="user", content="Implement cursor pagination")],
+        response_schema={
+            "type": "object",
+            "required": ["subtask_id", "output"],
+            "properties": {"subtask_id": {"type": "string"}, "output": {"type": "string"}},
+            "additionalProperties": False,
+        },
+        output_mode="native_schema",
+    )
+
+    res = await adapter.invoke(compiled)
+    assert attempts == 2
+    assert "records[-1]" in res.text
+    assert res.parsed is None

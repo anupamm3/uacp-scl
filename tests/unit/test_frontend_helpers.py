@@ -1296,3 +1296,193 @@ def test_ui_stage_status_and_agent_card_helpers() -> None:
     empty_card = render_agent_card_html({"agent_id": "alpha", "strengths": []})
     assert ">none<" in empty_card
 
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("fallback_mode", [False, True])
+async def test_preset2_live_cursor_pagination_records_last_succeeds(
+    monkeypatch: pytest.MonkeyPatch,
+    fallback_mode: bool,
+) -> None:
+    """Preset 2 live run with records[-1] succeeds via repair or safe prose/code fallback."""
+    from uacp.adapters.base import Adapter, AdapterCapabilities, CompiledRequest, LLMResult, Usage
+    from uacp.adapters.enforcer import OutputViolation
+    from uacp.agents.base import Agent
+    from uacp.agents.task_division import Subtask, execute_worker_subtask
+    from uacp.memory.whiteboard.inmem_backend import InMemoryWhiteboardBackend
+    from uacp.protocol.capabilities import CapabilityRegistry
+    from uacp.protocol.router import Router
+    from uacp.protocol.transport.inproc import InProcessTransport
+
+    monkeypatch.setenv("GEMINI_API_KEY", "test-gemini-key")
+    monkeypatch.setenv("GROQ_API_KEY", "test-groq-key")
+
+    plan_payload = {
+        "task_summary": "Diagnose pagination cache duplication and implement cursor pagination.",
+        "subtasks": [
+            {
+                "id": "subtask-1",
+                "title": "Pagination Cache Bug Root-Cause Analysis",
+                "description": "Analyze offset-shift duplication on concurrent inserts.",
+                "complexity_score": 8,
+                "complexity_tier": "high",
+                "required_capability": "analysis",
+                "estimated_tokens": 500,
+                "depends_on": [],
+                "proposed_assignee": "alpha",
+            },
+            {
+                "id": "subtask-2",
+                "title": "Cursor-Pagination Helper & Pytest Suite",
+                "description": "Write cursor pagination helper and pytest tests.",
+                "complexity_score": 2,
+                "complexity_tier": "low",
+                "required_capability": "code_generation",
+                "estimated_tokens": 600,
+                "depends_on": ["subtask-1"],
+                "proposed_assignee": "beta",
+            },
+        ],
+    }
+    alpha_worker_payload = {
+        "subtask_id": "subtask-1",
+        "status": "completed",
+        "output": "Root cause: OFFSET/LIMIT skips/duplicates items when new records arrive.",
+        "confidence": 0.95,
+        "notes": "Completed analysis.",
+    }
+    raw_cursor_code = (
+        "```python\n"
+        "def paginate_cursor(records: list[dict], limit: int) -> tuple[list[dict], int | None]:\n"
+        "    page = records[:limit]\n"
+        "    next_cursor = page[-1]['id'] if len(records) > limit and page else None\n"
+        "    return page, next_cursor\n"
+        "```\n"
+        "# Uses records[-1] cursor boundary safely without offset drift.\n"
+        "def test_cursor_pagination():\n"
+        "    rows = [{'id': 1}, {'id': 2}, {'id': 3}]\n"
+        "    items, nxt = paginate_cursor(rows, 2)\n"
+        "    assert items[-1]['id'] == 2 and nxt == 2\n"
+    )
+    beta_repaired_payload = {
+        "subtask_id": "subtask-2",
+        "status": "completed",
+        "output": raw_cursor_code,
+        "confidence": 0.94,
+        "notes": "Repaired into valid JSON object.",
+    }
+
+    class _MockRoleAdapter(Adapter):
+        def __init__(self, role_name: str) -> None:
+            self.name = role_name
+            self.capabilities = AdapterCapabilities(supports_native_schema=True, max_context=8192)
+            self.calls = 0
+            self.worker_calls = 0
+
+        def compile(self, bound_doc, user_message):
+            prompt = str(user_message)
+            schema = bound_doc.document.output.schema if bound_doc.document.output else None
+            from uacp.adapters.base import Message
+
+            return CompiledRequest(
+                provider="fake",
+                model=f"fake-{self.name}",
+                messages=[Message(role="user", content=prompt)],
+                response_schema=schema,
+                output_mode="native_schema",
+            )
+
+        async def invoke(self, request: CompiledRequest) -> LLMResult:
+            self.calls += 1
+            prompt_text = request.messages[0].content
+            if self.name == "beta":
+                if "Decompose the following task" in prompt_text:
+                    txt = json.dumps(plan_payload)
+                else:
+                    self.worker_calls += 1
+                    if fallback_mode or self.worker_calls == 1:
+                        txt = raw_cursor_code
+                    else:
+                        txt = json.dumps(beta_repaired_payload)
+            else:
+                txt = json.dumps(alpha_worker_payload)
+            return LLMResult(
+                text=txt,
+                content=txt,
+                usage=Usage(input_tokens=40, output_tokens=30, requests=1),
+            )
+
+    alpha_adapter = _MockRoleAdapter("alpha")
+    beta_adapter = _MockRoleAdapter("beta")
+    monkeypatch.setattr(
+        "frontend.helpers.get_adapter",
+        lambda alias, **_kw: alpha_adapter if "alpha" in alias else beta_adapter,
+    )
+    monkeypatch.setattr("frontend.helpers.load_env", lambda: None)
+
+    preset2_desc = get_example_tasks()["mixed_text"]["description"]
+    res = await run_task_pipeline_stages(
+        task_description=preset2_desc,
+        mode="live",
+        task_key="mixed_text",
+        reload_env=False,
+    )
+    assert res["ok"] is True, res.get("error")
+    assert res["error"] is None
+    assert len(res["subtask_results"]) == 2
+    sub2 = res["subtask_results"][1]
+    assert sub2["executor"] == "beta"
+    assert sub2["status"] == "completed"
+    assert "items[-1]" in sub2["output"]
+    assert "OutputViolation" not in res["merged_output"]
+    if fallback_mode:
+        assert sub2["schema_fallback"] is True
+        assert "schema_fallback=True" in sub2["notes"]
+        assert res["metric_cards"]["repairs"] >= 2
+    else:
+        assert sub2["schema_fallback"] is False
+        assert res["metric_cards"]["repairs"] >= 1
+
+    # Strict benchmark path still refuses unwrapped prose/code (preserves schema_ok strictness)
+    always_raw_adapter = _MockRoleAdapter("beta")
+    always_raw_adapter.invoke = (  # type: ignore[method-assign]
+        lambda _req: __import__("asyncio").sleep(
+            0,
+            result=LLMResult(
+                text=raw_cursor_code,
+                content=raw_cursor_code,
+                usage=Usage(input_tokens=10, output_tokens=10, requests=1),
+            ),
+        )
+    )
+    wb = InMemoryWhiteboardBackend()
+    reg = CapabilityRegistry()
+    transport = InProcessTransport()
+    router = Router(registry=reg, whiteboard=wb, transport=transport)
+    strict_agent = Agent(
+        agent_id="beta",
+        adapter=always_raw_adapter,
+        router=router,
+    )
+    st = Subtask(
+        id="subtask-2",
+        title="Strict Check",
+        description="Strict schema test",
+        complexity_score=2,
+        complexity_tier="low",
+        required_capability="code_generation",
+        proposed_assignee="beta",
+    )
+    with pytest.raises(OutputViolation) as strict_exc:
+        await execute_worker_subtask(
+            executor=strict_agent,
+            executor_id="beta",
+            worker_scl_path=Path("examples/task_worker.scl"),
+            subtask=st,
+            dependency_outputs={},
+            session_id="strict-check",
+            allow_prose_code_fallback=False,
+        )
+    err_str = f"{type(strict_exc.value).__name__}: {strict_exc.value}"
+    assert err_str.startswith("OutputViolation: ")
+    assert "OutputViolation: OutputViolation:" not in err_str
+

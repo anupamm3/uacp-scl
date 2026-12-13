@@ -503,11 +503,17 @@ class OpenAICompatAdapter(Adapter):
         text = getattr(choice.message, "content", None) or ""
         parsed: dict[str, Any] | list[Any] | None = None
 
-        if request.output_mode in ("native_schema", "json_mode") or text.strip().startswith(
-            ("{", "[")
-        ):
+        is_json_target = request.output_mode in ("native_schema", "json_mode")
+        if is_json_target or text.strip().startswith(("{", "[")):
+            expected_type: Literal["object", "array", "any"] | None = (
+                "object" if (is_json_target and request.response_schema is None) else None
+            )
             with contextlib.suppress(ValueError):
-                parsed = extract_json(text)
+                parsed = extract_json(
+                    text,
+                    schema=request.response_schema,
+                    expected_type=expected_type,
+                )
 
         input_tokens = 0
         output_tokens = 0

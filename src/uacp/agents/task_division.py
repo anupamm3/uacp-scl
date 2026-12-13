@@ -11,11 +11,13 @@ from __future__ import annotations
 
 import collections
 import time
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from uacp.adapters.enforcer import OutputViolation
 from uacp.agents.base import Agent
 from uacp.memory.whiteboard.client import WhiteboardClient
 from uacp.protocol.messages import Intent, Party, UACPMessage
@@ -175,7 +177,100 @@ class SubtaskResult(BaseModel):
     output: str
     confidence: float = Field(default=1.0, ge=0.0, le=1.0)
     notes: str = ""
+    schema_fallback: bool = False
     execution_time_s: float = 0.0
+
+
+def _has_meaningful_prose_or_code(text: str) -> bool:
+    """Return True if raw fallback text holds substantial prose or Python code."""
+    stripped = text.strip()
+    if len(stripped) < 20:
+        return False
+    # Reject bare JSON/slice array fragments such as "[-1]" or "{}"
+    if (stripped.startswith("[") and stripped.endswith("]")) or (
+        stripped.startswith("{") and stripped.endswith("}")
+    ):
+        return False
+    return any(ch.isspace() for ch in stripped) or any(
+        token in stripped for token in ("def ", "class ", "import ", "return ", "pytest", "\n")
+    )
+
+
+async def execute_worker_subtask(
+    *,
+    executor: Agent,
+    executor_id: str,
+    worker_scl_path: Path,
+    subtask: Subtask,
+    dependency_outputs: dict[str, Any],
+    session_id: str | None,
+    clock: Callable[[], float] = time.perf_counter,
+    allow_prose_code_fallback: bool = True,
+) -> SubtaskResult:
+    """Execute a worker subtask via SCL contract, with optional prose/code fallback.
+
+    For general text/code subtasks (non-ledger/non-benchmark), if JSON schema wrapping
+    still fails after max repairs yet the model produced valid prose or Python code,
+    wraps the raw deliverable cleanly with ``schema_fallback=True`` instead of crashing
+    interactive runs. Empty or trivial fragments still raise ``OutputViolation``.
+    """
+    prev_scl = executor.scl_path
+    executor.scl_path = worker_scl_path
+    t0 = clock()
+    try:
+        try:
+            worker_output, _ = await executor.run_llm(
+                user_message=f"Execute subtask: {subtask.title}\n{subtask.description}",
+                runtime_data={
+                    "subtask": subtask.model_dump(mode="json"),
+                    "dependency_outputs": dependency_outputs,
+                },
+                session_id=session_id,
+                intent=f"exec_{subtask.id}",
+            )
+        except OutputViolation as exc:
+            raw_text = (exc.raw_text or "").strip()
+            if not allow_prose_code_fallback or not _has_meaningful_prose_or_code(raw_text):
+                raise
+            exec_time = max(0.0, clock() - t0)
+            return SubtaskResult(
+                subtask_id=subtask.id,
+                executor=executor_id,
+                status="completed",
+                output=raw_text,
+                confidence=0.75,
+                notes=(
+                    "schema_fallback=True (wrapped raw prose/code after repair exhaustion): "
+                    f"{exc}"
+                ),
+                schema_fallback=True,
+                execution_time_s=round(exec_time, 6),
+            )
+    finally:
+        executor.scl_path = prev_scl
+
+    exec_time = max(0.0, clock() - t0)
+    if isinstance(worker_output, dict):
+        return SubtaskResult(
+            subtask_id=subtask.id,
+            executor=executor_id,
+            status=worker_output.get("status", "completed"),
+            output=str(worker_output.get("output", "")),
+            confidence=float(worker_output.get("confidence", 1.0)),
+            notes=str(worker_output.get("notes", "")),
+            schema_fallback=False,
+            execution_time_s=round(exec_time, 6),
+        )
+    return SubtaskResult(
+        subtask_id=subtask.id,
+        executor=executor_id,
+        status="completed",
+        output=str(worker_output),
+        confidence=1.0,
+        notes="Executed successfully.",
+        schema_fallback=False,
+        execution_time_s=round(exec_time, 6),
+    )
 
 
 class DivisionSummary(BaseModel):
@@ -575,43 +670,15 @@ class TaskDivisionCoordinator:
             await self.router.send(del_msg, session_id=session_id)
 
             # 3. Execute subtask through worker agent using worker SCL contract
-            prev_scl = executor.scl_path
-            executor.scl_path = self.worker_scl_path
-            t0 = time.perf_counter()
-            try:
-                worker_output, _ = await executor.run_llm(
-                    user_message=f"Execute subtask: {subtask.title}\n{subtask.description}",
-                    runtime_data={
-                        "subtask": subtask.model_dump(mode="json"),
-                        "dependency_outputs": dep_outputs,
-                    },
-                    session_id=session_id,
-                    intent=f"exec_{subtask.id}",
-                )
-            finally:
-                executor.scl_path = prev_scl
-            exec_time = time.perf_counter() - t0
-
-            if isinstance(worker_output, dict):
-                res = SubtaskResult(
-                    subtask_id=subtask.id,
-                    executor=executor_id,
-                    status=worker_output.get("status", "completed"),
-                    output=str(worker_output.get("output", "")),
-                    confidence=float(worker_output.get("confidence", 1.0)),
-                    notes=str(worker_output.get("notes", "")),
-                    execution_time_s=exec_time,
-                )
-            else:
-                res = SubtaskResult(
-                    subtask_id=subtask.id,
-                    executor=executor_id,
-                    status="completed",
-                    output=str(worker_output),
-                    confidence=1.0,
-                    notes="Executed successfully.",
-                    execution_time_s=exec_time,
-                )
+            res = await execute_worker_subtask(
+                executor=executor,
+                executor_id=executor_id,
+                worker_scl_path=self.worker_scl_path,
+                subtask=subtask,
+                dependency_outputs=dep_outputs,
+                session_id=session_id,
+                allow_prose_code_fallback=True,
+            )
 
             # 4. Write individual subtask result to Whiteboard
             await self.whiteboard.put(

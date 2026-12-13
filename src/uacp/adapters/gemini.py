@@ -202,11 +202,17 @@ class GeminiAdapter(Adapter):
 
         contents: list[types.Content] = []
         for msg in request.messages:
-            role = "model" if msg.role == "assistant" else "user"
+            if isinstance(msg, dict):
+                role_raw = msg.get("role", "user")
+                content_raw = str(msg.get("content", ""))
+            else:
+                role_raw = msg.role
+                content_raw = msg.content
+            role = "model" if role_raw == "assistant" else "user"
             contents.append(
                 types.Content(
                     role=role,
-                    parts=[types.Part.from_text(text=msg.content)],
+                    parts=[types.Part.from_text(text=content_raw)],
                 )
             )
 
@@ -326,8 +332,15 @@ class GeminiAdapter(Adapter):
 
         is_json_target = request.output_mode in ("native_schema", "json_mode")
         if is_json_target or text.strip().startswith(("{", "[")):
+            expected_type: Literal["object", "array", "any"] | None = (
+                "object" if (is_json_target and request.response_schema is None) else None
+            )
             with contextlib.suppress(ValueError):
-                parsed = extract_json(text)
+                parsed = extract_json(
+                    text,
+                    schema=request.response_schema,
+                    expected_type=expected_type,
+                )
 
         input_tokens = 0
         output_tokens = 0

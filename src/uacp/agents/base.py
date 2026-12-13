@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Any, ClassVar
 
 from uacp.adapters.base import Adapter, CompiledRequest, LLMResult, Message, Usage
-from uacp.adapters.enforcer import invoke_with_repair
+from uacp.adapters.enforcer import OutputViolation, invoke_with_repair
 from uacp.memory.whiteboard.base import WhiteboardBackend
 from uacp.memory.whiteboard.client import WhiteboardClient
 from uacp.protocol.capabilities import AgentCard, Capability, CapabilityRegistry, build_agent_card
@@ -288,7 +288,31 @@ class Agent:
         )
 
         # 5. Invoke with repair
-        parsed_result = await invoke_with_repair(tracker, compiled_req, output_node)
+        try:
+            parsed_result = await invoke_with_repair(tracker, compiled_req, output_node)
+        except OutputViolation:
+            repairs = max(0, tracker.invocations - 1)
+            usage = Usage(
+                input_tokens=tracker.total_input_tokens,
+                output_tokens=tracker.total_output_tokens,
+                requests=tracker.invocations,
+            )
+            await self._record_whiteboard_event(
+                session_id=session_id,
+                event_type="agent.llm_call",
+                data={
+                    "agent_id": self.agent_id,
+                    "intent": intent,
+                    "tokens": {
+                        "input_tokens": usage.input_tokens,
+                        "output_tokens": usage.output_tokens,
+                        "total_tokens": usage.input_tokens + usage.output_tokens,
+                    },
+                    "repairs": repairs,
+                    "schema_violation": True,
+                },
+            )
+            raise
         repairs = max(0, tracker.invocations - 1)
         usage = Usage(
             input_tokens=tracker.total_input_tokens,

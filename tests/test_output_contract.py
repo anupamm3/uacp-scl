@@ -391,3 +391,106 @@ def test_normalize_schema_idempotence(style: str, schema: dict[str, Any]) -> Non
     first_pass = normalize_schema_for(style, schema)
     second_pass = normalize_schema_for(style, first_pass)
     assert first_pass == second_pass
+
+
+# ───────────────────────────────────────────────────────────────────
+# Regression Tests: Object Extraction, Repair & OutputViolation Prefix
+# ───────────────────────────────────────────────────────────────────
+
+
+def test_extract_json_ignores_python_slices_with_object_schema() -> None:
+    schema = {
+        "type": "object",
+        "required": ["subtask_id", "status", "output", "confidence", "notes"],
+        "properties": {
+            "subtask_id": {"type": "string"},
+            "status": {"type": "string"},
+            "output": {"type": "string"},
+            "confidence": {"type": "number"},
+            "notes": {"type": "string"},
+        },
+    }
+    text = (
+        "Here is a quick sketch before wrapping:\n"
+        "```python\n"
+        "def paginate(items: list[dict], cursor: tuple[int, int] | None):\n"
+        "    if not items:\n"
+        "        return items[-1]  # [int, int] slice inside python block\n"
+        "    sample = {\"debug\": True}\n"
+        "```\n"
+        'And here is the schema output:\n'
+        '{"subtask_id": "subtask-2", "status": "completed", '
+        '"output": "def last(records): return records[-1]", '
+        '"confidence": 0.95, "notes": "Clean cursor pagination"}\n'
+        "Trailing note referencing items[-1]."
+    )
+    extracted = extract_json(text, schema=schema)
+    assert isinstance(extracted, dict)
+    assert extracted["subtask_id"] == "subtask-2"
+    assert "records[-1]" in extracted["output"]
+
+
+def test_extract_json_rejects_array_and_allows_explicit_array_schema() -> None:
+    obj_schema = {"type": "object", "required": ["ok"], "properties": {"ok": {"type": "boolean"}}}
+    with pytest.raises(ValueError, match="No valid JSON object"):
+        extract_json("items[-1]", schema=obj_schema)
+    with pytest.raises(ValueError, match="No valid JSON object"):
+        extract_json("def last(items):\n    return items[-1]", schema=obj_schema)
+
+    arr_schema = {"type": "array", "items": {"type": "integer"}}
+    assert extract_json("[-1, 2]", schema=arr_schema) == [-1, 2]
+
+
+def test_output_violation_str_never_double_prefixed() -> None:
+    exc = OutputViolation(["$: [-1] is not of type 'object'"])
+    formatted = f"{type(exc).__name__}: {exc}"
+    assert formatted == "OutputViolation: $: [-1] is not of type 'object'"
+    assert "OutputViolation: OutputViolation:" not in formatted
+
+    prefixed_input = OutputViolation(["OutputViolation: bad field"])
+    assert f"{type(prefixed_input).__name__}: {prefixed_input}" == "OutputViolation: bad field"
+
+
+@pytest.mark.asyncio
+async def test_invoke_with_repair_compiled_request_rejects_slice_and_recovers() -> None:
+    from uacp.adapters.base import CompiledRequest, Message
+
+    schema = {
+        "type": "object",
+        "required": ["subtask_id", "status", "output", "confidence", "notes"],
+        "properties": {
+            "subtask_id": {"type": "string"},
+            "status": {"type": "string"},
+            "output": {"type": "string"},
+            "confidence": {"type": "number"},
+            "notes": {"type": "string"},
+        },
+    }
+    node = Output(format="json_schema", body="", schema=schema)
+    adapter = SequenceAdapter(
+        [
+            "def get_last(items: list[int]) -> int:\n    return items[-1]",
+            (
+                '{"subtask_id": "subtask-2", "status": "completed", '
+                '"output": "def get_last(items: list[int]) -> int:\\n    return items[-1]", '
+                '"confidence": 0.9, "notes": "Fixed after repair"}'
+            ),
+        ]
+    )
+    request = CompiledRequest(
+        provider="fake",
+        model="fake-v1",
+        messages=[Message(role="user", content="Write helper")],
+        response_schema=schema,
+        output_mode="native_schema",
+    )
+
+    result = await invoke_with_repair(adapter, request, node, max_repairs=2)
+    assert isinstance(result, dict)
+    assert result["subtask_id"] == "subtask-2"
+    assert adapter.call_count == 2
+    assert len(request.messages) == 3
+    assert isinstance(request.messages[1], Message)
+    assert isinstance(request.messages[2], Message)
+    assert "single valid JSON object" in request.messages[2].content
+    assert "corrected JSON" in request.messages[2].content

@@ -30,6 +30,7 @@ from uacp.agents.task_division import (
     SubtaskResult,
     TaskDivisionCoordinator,
     TaskPlan,
+    execute_worker_subtask,
 )
 from uacp.benchmark.baseline import run_single_agent_benchmark
 from uacp.benchmark.metrics import (
@@ -1543,41 +1544,17 @@ async def run_task_pipeline_stages(
                             execution_time_s=round(max(0.0, clock() - sub_t0), 4),
                         )
                     else:
-                        prev_scl = executor.scl_path
-                        executor.scl_path = coordinator.worker_scl_path
-                        try:
-                            worker_out, _ = await executor.run_llm(
-                                user_message=f"Execute subtask: {st.title}\n{st.description}",
-                                runtime_data={
-                                    "subtask": st.model_dump(mode="json"),
-                                    "dependency_outputs": dep_outputs,
-                                },
-                                session_id=session_id,
-                                intent=f"exec_{st.id}",
-                            )
-                        finally:
-                            executor.scl_path = prev_scl
-                        exec_s = round(max(0.0, clock() - sub_t0), 4)
-                        if isinstance(worker_out, dict):
-                            res = SubtaskResult(
-                                subtask_id=st.id,
-                                executor=executor_id,
-                                status=worker_out.get("status", "completed"),
-                                output=str(worker_out.get("output", "")),
-                                confidence=float(worker_out.get("confidence", 1.0)),
-                                notes=str(worker_out.get("notes", "")),
-                                execution_time_s=exec_s,
-                            )
-                        else:
-                            res = SubtaskResult(
-                                subtask_id=st.id,
-                                executor=executor_id,
-                                status="completed",
-                                output=str(worker_out),
-                                confidence=1.0,
-                                notes="",
-                                execution_time_s=exec_s,
-                            )
+                        res = await execute_worker_subtask(
+                            executor=executor,
+                            executor_id=executor_id,
+                            worker_scl_path=coordinator.worker_scl_path,
+                            subtask=st,
+                            dependency_outputs=dep_outputs,
+                            session_id=session_id,
+                            clock=clock,
+                            allow_prose_code_fallback=not is_ledger_task,
+                        )
+                        res.execution_time_s = round(max(0.0, clock() - sub_t0), 4)
 
                     await coord_wb.put(f"subtask_result.{st.id}", res.model_dump(mode="json"))
                     subtask_results.append(res)
