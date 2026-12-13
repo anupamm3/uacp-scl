@@ -57,7 +57,7 @@ def test_compile_financial_auditor_snapshot(snapshot: object) -> None:
     compiled = adapter.compile(bound_doc, "Analyze ledger transactions for discrepancies.")
 
     assert compiled.provider == "gemini"
-    assert compiled.model == "gemini-3.8-flash"
+    assert compiled.model == "gemini-3.1-flash-lite"
     assert compiled.output_mode == "native_schema"
     assert compiled.system is not None
     assert "Payment-Pipeline Data Integrity & Remediation Engineer" in compiled.system

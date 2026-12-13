@@ -367,36 +367,53 @@ def test_get_adapter_factory() -> None:
 
 
 def test_alpha_default_and_alpha_gemini_adapter_resolution() -> None:
-    """alpha_default resolves to Groq openai/gpt-oss-120b while alpha_gemini keeps Gemini."""
+    """alpha_default resolves to Gemini 3.1 Flash-Lite while optional aliases stay configured."""
     from uacp.adapters.gemini import GeminiAdapter
     from uacp.adapters.openai_compat_adapter import OpenAICompatAdapter
 
     configs = load_models_config()
-    assert configs["alpha_default"].provider == "groq"
-    assert configs["alpha_default"].model_id == "openai/gpt-oss-120b"
-    assert configs["alpha_default"].api_key_env == "GROQ_API_KEY"
-    assert configs["alpha_default"].capabilities.max_context == 131072
-    assert configs["alpha_default"].limits.requests_per_minute == 30
-    assert configs["alpha_default"].limits.tokens_per_minute == 8000
-    assert configs["alpha_default"].limits.daily_requests == 1000
+    assert configs["alpha_default"].provider == "gemini"
+    assert configs["alpha_default"].model_id == "gemini-3.1-flash-lite"
+    assert configs["alpha_default"].api_key_env == "GEMINI_API_KEY"
+    assert configs["alpha_default"].capabilities.max_context == 1_048_576
+    assert configs["alpha_default"].limits.requests_per_minute == 15
+    assert configs["alpha_default"].limits.tokens_per_minute == 250_000
+    assert configs["alpha_default"].limits.daily_requests == 500
 
     assert configs["alpha_gemini"].provider == "gemini"
     assert configs["alpha_gemini"].model_id == "gemini-3.8-flash"
     assert configs["alpha_gemini"].api_key_env == "GEMINI_API_KEY"
     assert configs["alpha_gemini"].capabilities.max_context == 1_048_576
 
+    assert configs["alpha_gpt_oss"].provider == "groq"
+    assert configs["alpha_gpt_oss"].model_id == "openai/gpt-oss-120b"
+    assert configs["alpha_gpt_oss"].api_key_env == "GROQ_API_KEY"
+    assert configs["alpha_gpt_oss"].capabilities.max_context == 131_072
+    assert configs["alpha_gpt_oss"].limits.requests_per_minute == 30
+    assert configs["alpha_gpt_oss"].limits.tokens_per_minute == 8000
+    assert configs["alpha_gpt_oss"].limits.daily_requests == 1000
+
+    assert configs["alpha_qwen"].provider == "groq"
+    assert configs["alpha_qwen"].model_id == "qwen/qwen3.8-27b"
+    assert configs["alpha_qwen"].api_key_env == "GROQ_API_KEY"
+    assert configs["alpha_qwen"].capabilities.max_context == 131_072
+    assert configs["alpha_qwen"].limits.requests_per_minute == 30
+    assert configs["alpha_qwen"].limits.tokens_per_minute == 8000
+    assert configs["alpha_qwen"].limits.daily_requests == 1000
+
     alpha = get_adapter("alpha_default")
     beta = get_adapter("beta_default")
     gemini_opt = get_adapter("alpha_gemini")
+    gpt_oss_opt = get_adapter("alpha_gpt_oss")
+    qwen_opt = get_adapter("alpha_qwen")
 
-    assert isinstance(alpha, OpenAICompatAdapter)
-    assert alpha.name == "groq"
-    assert alpha.model_id == "openai/gpt-oss-120b"
-    assert alpha.api_key_env == "GROQ_API_KEY"
+    assert isinstance(alpha, GeminiAdapter)
+    assert alpha.name == "gemini"
+    assert alpha.model_id == "gemini-3.1-flash-lite"
     assert alpha.capabilities.supports_native_schema is True
-    assert alpha.capabilities.max_context == 131072
-    assert alpha.quota_guard.requests_per_minute == 30
-    assert alpha.quota_guard.daily_requests == 1000
+    assert alpha.capabilities.max_context == 1_048_576
+    assert alpha.quota_guard.requests_per_minute == 15
+    assert alpha.quota_guard.daily_requests == 500
 
     assert isinstance(beta, OpenAICompatAdapter)
     assert beta.name == "groq"
@@ -407,3 +424,11 @@ def test_alpha_default_and_alpha_gemini_adapter_resolution() -> None:
     assert isinstance(gemini_opt, GeminiAdapter)
     assert gemini_opt.name == "gemini"
     assert gemini_opt.model_id == "gemini-3.8-flash"
+
+    assert isinstance(gpt_oss_opt, OpenAICompatAdapter)
+    assert gpt_oss_opt.name == "groq"
+    assert gpt_oss_opt.model_id == "openai/gpt-oss-120b"
+
+    assert isinstance(qwen_opt, OpenAICompatAdapter)
+    assert qwen_opt.name == "groq"
+    assert qwen_opt.model_id == "qwen/qwen3.8-27b"

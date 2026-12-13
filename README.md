@@ -62,13 +62,13 @@ UACP-SCL uses **free-tier APIs only** by default (`config/models.yaml`) and neve
    ```
 2. Add your free keys to `.env` (`.env` is listed in `.gitignore` and is never displayed or logged):
    ```ini
-   GROQ_API_KEY="gsk_..."
-   # Optional (e.g., for `alpha_gemini` cross-provider runs):
    GEMINI_API_KEY="AIzaSy..."
+   GROQ_API_KEY="gsk_..."
+   # Optional:
    OPENROUTER_API_KEY=""
    OLLAMA_HOST="http://localhost:11434"
    ```
-3. Model IDs and rate limits live exclusively in [`config/models.yaml`](config/models.yaml) (`alpha_default` defaults to Groq `openai/gpt-oss-120b`, `beta_default` to Groq `openai/gpt-oss-20b`, and `alpha_gemini` preserves Gemini `gemini-3.8-flash`). Once required keys are present in `.env`, **Live** mode becomes enabled in the Streamlit sidebar and CLI runners (`--yes`).
+3. Model IDs and rate limits live exclusively in [`config/models.yaml`](config/models.yaml) (`alpha_default` defaults to Google Gemini `gemini-3.1-flash-lite`, `beta_default` to Groq `openai/gpt-oss-20b`, while `alpha_gemini`, `alpha_gpt_oss`, and `alpha_qwen` preserve optional `gemini-3.8-flash`, `openai/gpt-oss-120b`, and `qwen/qwen3.8-27b` aliases). Once required keys are present in `.env`, **Live** mode becomes enabled in the Streamlit sidebar and CLI runners (`--yes`).
 
 ---
 

@@ -1,102 +1,102 @@
 # UACP-SCL Benchmark Summary: Single-Agent vs Multi-Agent
 
-- **Timestamp (UTC):** 2026-12-05T19:27:40.746846+00:00
-- **Single-Agent Alias:** `alpha_default` (groq: `openai/gpt-oss-120b`)
+- **Timestamp (UTC):** 2026-12-07T04:46:00.033155+00:00
+- **Single-Agent Alias:** `alpha_default` (gemini: `gemini-3.1-flash-lite`)
 - **Multi-Agent Planner Alias:** `beta_default` (groq: `openai/gpt-oss-20b`)
-- **Multi-Agent Alpha Alias:** `alpha_default` (groq: `openai/gpt-oss-120b`)
+- **Multi-Agent Alpha Alias:** `alpha_default` (gemini: `gemini-3.1-flash-lite`)
 - **Multi-Agent Beta Alias:** `beta_default` (groq: `openai/gpt-oss-20b`)
 - **Repeats per size:** 3
 - **Stopped early (--max-calls):** False
 
 ## Verdict
 
-- **Overall:** multi-agent: +142.9% total tokens, -19.6% strong-model tokens, +26.8% estimated cost, 69.1% fast-model offload, +36.8 points F1 (+12.9 points completed), -25.0 points fix_rate (-33.8 points completed), 578.6% slower [completed runs for tokens/cost/time: SA 5/9, MA 4/9]
-- **Better on:** strong_model_tokens (-19.6% fewer), fast_model_offload_pct (69.1% vs 0.0%), F1 (+36.8 points higher)
-- **Worse on:** total_tokens (+142.9% more), estimated_cost_usd (+26.8% higher), active_time_s (578.6% slower), fix_rate (-25.0 points lower), schema_ok (44.4% vs 55.6%)
-- **Size `small`:** multi-agent: +146.3% total tokens, -38.5% strong-model tokens, +19.1% estimated cost, 75.1% fast-model offload, +16.7 points F1, -8.3 points fix_rate, 537.6% slower
-- **Size `medium`:** N/A token/cost/latency comparison — incomplete due to provider rate limits/errors (SA 2/3 completed, MA 0/3 completed).
-- **Size `large`:** N/A token/cost/latency comparison — incomplete due to provider rate limits/errors (SA 0/3 completed, MA 1/3 completed).
+- **Overall:** multi-agent: +165.0% total tokens, +6.7% strong-model tokens, +75.5% estimated cost, 61.0% fast-model offload, +9.1 points F1 (+5.1 points completed), +11.1 points fix_rate (+32.5 points completed), 204.7% slower [completed runs for tokens/cost/time: SA 9/9, MA 7/9]
+- **Better on:** fast_model_offload_pct (61.0% vs 0.0%), F1 (+9.1 points higher), fix_rate (+11.1 points higher)
+- **Worse on:** total_tokens (+165.0% more), strong_model_tokens (+6.7% more), estimated_cost_usd (+75.5% higher), active_time_s (204.7% slower), schema_ok (77.8% vs 100.0%)
+- **Size `small`:** multi-agent: +324.6% total tokens, -35.3% strong-model tokens, +44.9% estimated cost, 84.7% fast-model offload, +8.3 points F1 (+4.2 points completed), -16.7 points fix_rate (+16.7 points completed), 263.6% slower — *incomplete due to incomplete runs (SA 3/3 completed, MA 2/3 completed)*
+- **Size `medium`:** multi-agent: +130.7% total tokens, -6.7% strong-model tokens, +48.7% estimated cost, 59.5% fast-model offload, +19.1 points F1 (+19.3 points completed), +8.3 points fix_rate (+41.7 points completed), 176.6% slower — *incomplete due to provider rate limits/errors (SA 3/3 completed, MA 2/3 completed)*
+- **Size `large`:** multi-agent: +108.3% total tokens, +12.2% strong-model tokens, +92.6% estimated cost, 46.2% fast-model offload, -0.2 points F1, +41.7 points fix_rate, 177.0% slower
 
 ## Size: `small`
 
 _Time, token, cost, offload, and call metrics aggregate completed runs (`schema_ok == True`) only; Schema Valid Rate, Detection F1, Fix Rate, and Failures cover all attempted runs._
 
-| Metric | Single-Agent (mean, min to max) | Multi-Agent (mean, min to max) |
-| :--- | :---: | :---: |
-| Active Time (s) | 8.232s (7.662 to 8.647) | 52.485s (29.827 to 64.244) |
-| Wall Time (s) | 8.232s (7.662 to 8.648) | 52.485s (29.827 to 64.244) |
-| Waited / Throttled (s) | 0.000s (0.000 to 0.000) | 0.000s (0.000 to 0.000) |
-| Input Tokens | 2,045.0 (2,043 to 2,046) | 6,557.3 (6,530 to 6,601) |
-| Output Tokens | 3,244.0 (3,017 to 3,521) | 6,469.0 (6,049 to 7,276) |
-| Total Tokens | 5,289.0 (5,063 to 5,564) | 13,026.3 (12,623 to 13,806) |
-| Strong-Model Tokens | 5,289.0 (5,063 to 5,564) | 3,253.0 (2,863 to 3,896) |
-| Strong-Model Calls | 1.0 (1 to 1) | 1.0 (1 to 1) |
-| Estimated Cost (USD / 1k runs) | $2.978 ($2.817 to $3.174) | $3.546 ($3.263 to $4.050) |
-| Fast-Model Offload (%) | 0.0% (0.0% to 0.0%) | 75.1% (71.8% to 77.4%) |
-| Total LLM Calls | 1.0 (1 to 1) | 4.0 (4 to 4) |
-| Repair Attempts | 0.0 (0 to 0) | 1.0 (1 to 1) |
-| Detection Precision | 0.583 (0.500 to 0.750) | 0.750 (0.750 to 0.750) |
-| Detection Recall | 0.583 (0.500 to 0.750) | 0.750 (0.750 to 0.750) |
-| Detection F1 | 0.583 (0.500 to 0.750) | 0.750 (0.750 to 0.750) |
-| Fix Rate | 0.833 (0.750 to 1.000) | 0.750 (0.500 to 1.000) |
-| Protocol Hops (MA only) | N/A | 5.0 (5 to 5) |
-| Subtasks (MA only) | N/A | 2.0 (2 to 2) |
-| Schema Valid Rate | 100.0% (3/3) | 100.0% (3/3) |
-| Failures / Errors | 0 (none) | 2 (Verification incomplete: 2 baseline anomalies remain.; Verification incomplete: 1 baseline anomalies remain.) |
+| Metric                         | Single-Agent (mean, min to max) |                                               Multi-Agent (mean, min to max)                                               |
+| :----------------------------- | :-----------------------------: | :------------------------------------------------------------------------------------------------------------------------: |
+| Active Time (s)                |     5.481s (5.138 to 5.906)     |                                                 19.927s (13.506 to 26.347)                                                 |
+| Wall Time (s)                  |     5.481s (5.138 to 5.906)     |                                                 72.598s (54.976 to 90.220)                                                 |
+| Waited / Throttled (s)         |     0.000s (0.000 to 0.000)     |                                                 52.671s (41.470 to 63.873)                                                 |
+| Input Tokens                   |    2,041.3 (2,040 to 2,043)    |                                                  8,234.5 (7,153 to 9,316)                                                  |
+| Output Tokens                  |       876.3 (836 to 902)       |                                                  4,154.5 (3,907 to 4,402)                                                  |
+| Total Tokens                   |    2,917.7 (2,876 to 2,945)    |                                                12,389.0 (11,555 to 13,223)                                                |
+| Strong-Model Tokens            |    2,917.7 (2,876 to 2,945)    |                                                  1,889.0 (1,886 to 1,892)                                                  |
+| Strong-Model Calls             |          1.0 (1 to 1)          |                                                        1.0 (1 to 1)                                                        |
+| Estimated Cost (USD / 1k runs) |    $1.825 ($1.764 to $1.864)    |                                                 $2.644 ($2.632 to $2.656)                                                 |
+| Fast-Model Offload (%)         |       0.0% (0.0% to 0.0%)       |                                                   84.7% (83.7% to 85.7%)                                                   |
+| Total LLM Calls                |          1.0 (1 to 1)          |                                                        4.0 (4 to 4)                                                        |
+| Repair Attempts                |          0.0 (0 to 0)          |                                                        1.0 (1 to 1)                                                        |
+| Detection Precision            |     0.583 (0.500 to 0.750)     |                                                   0.667 (0.500 to 0.750)                                                   |
+| Detection Recall               |     0.583 (0.500 to 0.750)     |                                                   0.667 (0.500 to 0.750)                                                   |
+| Detection F1                   |     0.583 (0.500 to 0.750)     |                                         0.667 (0.500 to 0.750) (completed: 0.625)                                         |
+| Fix Rate                       |     0.833 (0.750 to 1.000)     |                                         0.667 (0.000 to 1.000) (completed: 1.000)                                         |
+| Protocol Hops (MA only)        |               N/A               |                                                        5.0 (5 to 5)                                                        |
+| Subtasks (MA only)             |               N/A               |                                                        2.0 (2 to 2)                                                        |
+| Schema Valid Rate              |          100.0% (3/3)          |                                                        66.7% (2/3)                                                        |
+| Failures / Errors              |            0 (none)            | 1 (RuntimeError: Router error (-32603): Internal handler error in agent 'beta': Generation stopped due to max token limit) |
 
 ## Size: `medium`
 
 _Time, token, cost, offload, and call metrics aggregate completed runs (`schema_ok == True`) only; Schema Valid Rate, Detection F1, Fix Rate, and Failures cover all attempted runs._
 
-| Metric | Single-Agent (mean, min to max) | Multi-Agent (mean, min to max) |
-| :--- | :---: | :---: |
-| Active Time (s) | 8.711s (8.392 to 9.031) | N/A (0/3 completed) |
-| Wall Time (s) | 8.711s (8.392 to 9.031) | N/A (0/3 completed) |
-| Waited / Throttled (s) | 0.000s (0.000 to 0.000) | N/A (0/3 completed) |
-| Input Tokens | 3,551.0 (3,549 to 3,553) | N/A (0/3 completed) |
-| Output Tokens | 3,732.5 (3,592 to 3,873) | N/A (0/3 completed) |
-| Total Tokens | 7,283.5 (7,145 to 7,422) | N/A (0/3 completed) |
-| Strong-Model Tokens | 7,283.5 (7,145 to 7,422) | N/A (0/3 completed) |
-| Strong-Model Calls | 1.0 (1 to 1) | N/A (0/3 completed) |
-| Estimated Cost (USD / 1k runs) | $3.822 ($3.723 to $3.921) | N/A (0/3 completed) |
-| Fast-Model Offload (%) | 0.0% (0.0% to 0.0%) | N/A (0/3 completed) |
-| Total LLM Calls | 1.0 (1 to 1) | N/A (0/3 completed) |
-| Repair Attempts | 0.0 (0 to 0) | N/A (0/3 completed) |
-| Detection Precision | 0.417 (0.000 to 0.750) | 0.690 (0.500 to 1.000) |
-| Detection Recall | 0.417 (0.000 to 0.750) | 0.833 (0.500 to 1.000) |
-| Detection F1 | 0.417 (0.000 to 0.750) (completed: 0.625) | 0.742 (0.500 to 1.000) (completed: N/A 0/3) |
-| Fix Rate | 0.667 (0.000 to 1.000) (completed: 1.000) | 0.000 (0.000 to 0.000) (completed: N/A 0/3) |
-| Protocol Hops (MA only) | N/A | N/A (0/3 completed) |
-| Subtasks (MA only) | N/A | N/A (0/3 completed) |
-| Schema Valid Rate | 66.7% (2/3) | 0.0% (0/3) |
-| Failures / Errors | 1 (context_limit) | 3 (RuntimeError: Router error (-32603): Internal handler error in agent 'beta': Generation stopped due to max token limit; RuntimeError: Router error (-32603): Internal handler error in agent 'beta': groq API error (413): Error code: 413 - {'error': {'message': 'Request too large for model `openai/gpt-oss-20b` in organization `org_01kw48tb5yf1bszewqv687e8ck` service tier `on_demand` on tokens per minute (TPM): Limit 8000, Requested 9044, please reduce your message size and try again. Need more tokens? Upgrade to Dev Tier today at https://console.groq.com/settings/billing', 'type': 'tokens', 'code': 'rate_limit_exceeded'}}; RuntimeError: Router error (-32603): Internal handler error in agent 'beta': groq API error (413): Error code: 413 - {'error': {'message': 'Request too large for model `openai/gpt-oss-20b` in organization `org_01kw48tb5yf1bszewqv687e8ck` service tier `on_demand` on tokens per minute (TPM): Limit 8000, Requested 9982, please reduce your message size and try again. Need more tokens? Upgrade to Dev Tier today at https://console.groq.com/settings/billing', 'type': 'tokens', 'code': 'rate_limit_exceeded'}}) |
+| Metric                         | Single-Agent (mean, min to max) |                                                                                                                                                                                                                                                   Multi-Agent (mean, min to max)                                                                                                                                                                                                                                                   |
+| :----------------------------- | :-----------------------------: | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------: |
+| Active Time (s)                |     4.389s (4.057 to 4.690)     |                                                                                                                                                                                                                                                     12.141s (8.969 to 15.314)                                                                                                                                                                                                                                                     |
+| Wall Time (s)                  |     4.389s (4.057 to 4.690)     |                                                                                                                                                                                                                                                     36.207s (32.703 to 39.710)                                                                                                                                                                                                                                                     |
+| Waited / Throttled (s)         |     0.000s (0.000 to 0.000)     |                                                                                                                                                                                                                                                     24.065s (23.735 to 24.396)                                                                                                                                                                                                                                                     |
+| Input Tokens                   |    3,949.0 (3,943 to 3,952)    |                                                                                                                                                                                                                                                      7,424.5 (7,358 to 7,491)                                                                                                                                                                                                                                                      |
+| Output Tokens                  |       641.7 (556 to 685)       |                                                                                                                                                                                                                                                      3,165.0 (3,039 to 3,291)                                                                                                                                                                                                                                                      |
+| Total Tokens                   |    4,590.7 (4,508 to 4,637)    |                                                                                                                                                                                                                                                    10,589.5 (10,397 to 10,782)                                                                                                                                                                                                                                                    |
+| Strong-Model Tokens            |    4,590.7 (4,508 to 4,637)    |                                                                                                                                                                                                                                                      4,283.5 (4,217 to 4,350)                                                                                                                                                                                                                                                      |
+| Strong-Model Calls             |          1.0 (1 to 1)          |                                                                                                                                                                                                                                                            2.0 (2 to 2)                                                                                                                                                                                                                                                            |
+| Estimated Cost (USD / 1k runs) |    $1.950 ($1.822 to $2.015)    |                                                                                                                                                                                                                                                     $2.899 ($2.779 to $3.019)                                                                                                                                                                                                                                                     |
+| Fast-Model Offload (%)         |       0.0% (0.0% to 0.0%)       |                                                                                                                                                                                                                                                       59.5% (59.4% to 59.7%)                                                                                                                                                                                                                                                       |
+| Total LLM Calls                |          1.0 (1 to 1)          |                                                                                                                                                                                                                                                            4.0 (4 to 4)                                                                                                                                                                                                                                                            |
+| Repair Attempts                |          0.0 (0 to 0)          |                                                                                                                                                                                                                                                            0.0 (0 to 0)                                                                                                                                                                                                                                                            |
+| Detection Precision            |     0.556 (0.500 to 0.667)     |                                                                                                                                                                                                                                                       0.510 (0.429 to 0.600)                                                                                                                                                                                                                                                       |
+| Detection Recall               |     0.333 (0.250 to 0.500)     |                                                                                                                                                                                                                                                       0.750 (0.750 to 0.750)                                                                                                                                                                                                                                                       |
+| Detection F1                   |     0.413 (0.333 to 0.571)     |                                                                                                                                                                                                                                             0.604 (0.545 to 0.667) (completed: 0.606)                                                                                                                                                                                                                                             |
+| Fix Rate                       |     0.583 (0.500 to 0.750)     |                                                                                                                                                                                                                                             0.667 (0.000 to 1.000) (completed: 1.000)                                                                                                                                                                                                                                             |
+| Protocol Hops (MA only)        |               N/A               |                                                                                                                                                                                                                                                            5.0 (5 to 5)                                                                                                                                                                                                                                                            |
+| Subtasks (MA only)             |               N/A               |                                                                                                                                                                                                                                                            2.0 (2 to 2)                                                                                                                                                                                                                                                            |
+| Schema Valid Rate              |          100.0% (3/3)          |                                                                                                                                                                                                                                                            66.7% (2/3)                                                                                                                                                                                                                                                            |
+| Failures / Errors              |            0 (none)            | 1 (RuntimeError: Router error (-32603): Internal handler error in agent 'beta': groq rate limit exceeded: Error code: 429 - {'error': {'message': 'Rate limit reached for model `openai/gpt-oss-20b` in organization `org_01kw48tb5yf1bszewqv687e8ck` service tier `on_demand` on tokens per minute (TPM): Limit 8000, Used 7528, Requested 4518. Please try again in 30.345s. Need more tokens? Upgrade to Dev Tier today at https://console.groq.com/settings/billing', 'type': 'tokens', 'code': 'rate_limit_exceeded'}}) |
 
 ## Size: `large`
 
 _Time, token, cost, offload, and call metrics aggregate completed runs (`schema_ok == True`) only; Schema Valid Rate, Detection F1, Fix Rate, and Failures cover all attempted runs._
 
-| Metric | Single-Agent (mean, min to max) | Multi-Agent (mean, min to max) |
-| :--- | :---: | :---: |
-| Active Time (s) | N/A (0/3 completed) | 71.187s (71.187 to 71.187) |
-| Wall Time (s) | N/A (0/3 completed) | 71.187s (71.187 to 71.187) |
-| Waited / Throttled (s) | N/A (0/3 completed) | 0.000s (0.000 to 0.000) |
-| Input Tokens | N/A (0/3 completed) | 12,999.0 (12,999 to 12,999) |
-| Output Tokens | N/A (0/3 completed) | 7,051.0 (7,051 to 7,051) |
-| Total Tokens | N/A (0/3 completed) | 20,050.0 (20,050 to 20,050) |
-| Strong-Model Tokens | N/A (0/3 completed) | 9,813.0 (9,813 to 9,813) |
-| Strong-Model Calls | N/A (0/3 completed) | 3.0 (3 to 3) |
-| Estimated Cost (USD / 1k runs) | N/A (0/3 completed) | $6.174 ($6.174 to $6.174) |
-| Fast-Model Offload (%) | N/A (0/3 completed) | 51.1% (51.1% to 51.1%) |
-| Total LLM Calls | N/A (0/3 completed) | 6.0 (6 to 6) |
-| Repair Attempts | N/A (0/3 completed) | 1.0 (1 to 1) |
-| Detection Precision | 0.000 (0.000 to 0.000) | 0.567 (0.500 to 0.600) |
-| Detection Recall | 0.000 (0.000 to 0.000) | 0.667 (0.500 to 0.750) |
-| Detection F1 | 0.000 (0.000 to 0.000) (completed: N/A 0/3) | 0.611 (0.500 to 0.667) (completed: 0.667) |
-| Fix Rate | 0.000 (0.000 to 0.000) (completed: N/A 0/3) | 0.000 (0.000 to 0.000) (completed: 0.000) |
-| Protocol Hops (MA only) | N/A (0/3 completed) | 5.0 (5 to 5) |
-| Subtasks (MA only) | N/A (0/3 completed) | 2.0 (2 to 2) |
-| Schema Valid Rate | 0.0% (0/3) | 33.3% (1/3) |
-| Failures / Errors | 3 (context_limit; context_limit; context_limit) | 3 (RuntimeError: Router error (-32603): Internal handler error in agent 'beta': groq API error (413): Error code: 413 - {'error': {'message': 'Request too large for model `openai/gpt-oss-20b` in organization `org_01kw48tb5yf1bszewqv687e8ck` service tier `on_demand` on tokens per minute (TPM): Limit 8000, Requested 8803, please reduce your message size and try again. Need more tokens? Upgrade to Dev Tier today at https://console.groq.com/settings/billing', 'type': 'tokens', 'code': 'rate_limit_exceeded'}}; Repair invocation failed: groq API error (413): Error code: 413 - {'error': {'message': 'Request too large for model `openai/gpt-oss-20b` in organization `org_01kw48tb5yf1bszewqv687e8ck` service tier `on_demand` on tokens per minute (TPM): Limit 8000, Requested 8469, please reduce your message size and try again. Need more tokens? Upgrade to Dev Tier today at https://console.groq.com/settings/billing', 'type': 'tokens', 'code': 'rate_limit_exceeded'}}; RuntimeError: Router error (-32603): Internal handler error in agent 'beta': groq API error (413): Error code: 413 - {'error': {'message': 'Request too large for model `openai/gpt-oss-20b` in organization `org_01kw48tb5yf1bszewqv687e8ck` service tier `on_demand` on tokens per minute (TPM): Limit 8000, Requested 9524, please reduce your message size and try again. Need more tokens? Upgrade to Dev Tier today at https://console.groq.com/settings/billing', 'type': 'tokens', 'code': 'rate_limit_exceeded'}}) |
+| Metric                         | Single-Agent (mean, min to max) |              Multi-Agent (mean, min to max)              |
+| :----------------------------- | :-----------------------------: | :-------------------------------------------------------: |
+| Active Time (s)                |     5.016s (4.416 to 5.457)     |                13.896s (13.347 to 14.810)                |
+| Wall Time (s)                  |     5.016s (4.416 to 5.457)     |                41.821s (35.075 to 45.476)                |
+| Waited / Throttled (s)         |     0.000s (0.000 to 0.000)     |                27.925s (21.544 to 32.130)                |
+| Input Tokens                   |    6,623.7 (6,619 to 6,626)    |                11,071.0 (10,881 to 11,246)                |
+| Output Tokens                  |       625.3 (557 to 758)       |                 4,029.7 (4,002 to 4,067)                 |
+| Total Tokens                   |    7,249.0 (7,183 to 7,377)    |                15,100.7 (14,883 to 15,266)                |
+| Strong-Model Tokens            |    7,249.0 (7,183 to 7,377)    |                 8,131.7 (7,903 to 8,334)                 |
+| Strong-Model Calls             |          1.0 (1 to 1)          |                       3.0 (3 to 3)                       |
+| Estimated Cost (USD / 1k runs) |    $2.594 ($2.492 to $2.792)    |                 $4.996 ($4.701 to $5.249)                 |
+| Fast-Model Offload (%)         |       0.0% (0.0% to 0.0%)       |                  46.2% (45.4% to 46.9%)                  |
+| Total LLM Calls                |          1.0 (1 to 1)          |                       5.0 (5 to 5)                       |
+| Repair Attempts                |          0.0 (0 to 0)          |                       0.0 (0 to 0)                       |
+| Detection Precision            |     0.500 (0.500 to 0.500)     |                  0.214 (0.176 to 0.250)                  |
+| Detection Recall               |     0.250 (0.250 to 0.250)     |                  0.750 (0.750 to 0.750)                  |
+| Detection F1                   |     0.333 (0.333 to 0.333)     |                  0.331 (0.286 to 0.375)                  |
+| Fix Rate                       |     0.500 (0.500 to 0.500)     |                  0.917 (0.750 to 1.000)                  |
+| Protocol Hops (MA only)        |               N/A               |                       5.0 (5 to 5)                       |
+| Subtasks (MA only)             |               N/A               |                       2.0 (2 to 2)                       |
+| Schema Valid Rate              |          100.0% (3/3)          |                       100.0% (3/3)                       |
+| Failures / Errors              |            0 (none)            | 1 (Verification incomplete: 1 baseline anomalies remain.) |
 
 ## Charts
 

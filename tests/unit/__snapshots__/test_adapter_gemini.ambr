@@ -46,7 +46,7 @@
         'role': 'user',
       }),
     ]),
-    'model': 'gemini-3.8-flash',
+    'model': 'gemini-3.1-flash-lite',
     'output_mode': 'native_schema',
     'params': dict({
       'temperature': 0.0,

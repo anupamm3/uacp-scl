@@ -664,8 +664,8 @@ async def test_reasoning_effort_and_max_completion_tokens_config_forwarding() ->
     )
     assert beta_bodies[1]["max_completion_tokens"] == 512
 
-    # alpha_default has max_completion_tokens=4096 and no reasoning_effort configured
-    alpha_cfg = get_adapter("alpha_default")
+    # alpha_gpt_oss has max_completion_tokens=4096 and no reasoning_effort configured
+    alpha_cfg = get_adapter("alpha_gpt_oss")
     assert isinstance(alpha_cfg, OpenAICompatAdapter)
     alpha = OpenAICompatAdapter(
         name=alpha_cfg.name,

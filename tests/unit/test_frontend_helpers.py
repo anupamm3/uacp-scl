@@ -51,8 +51,10 @@ def test_live_mode_status_missing_and_never_leaks_keys(monkeypatch: pytest.Monke
 
     status_missing = get_live_mode_status(reload_env=False)
     assert status_missing["live_available"] is False
+    assert "GEMINI_API_KEY" in status_missing["required_env_vars"]
+    assert "GROQ_API_KEY" in status_missing["required_env_vars"]
+    assert "GEMINI_API_KEY" in status_missing["missing_env_vars"]
     assert "GROQ_API_KEY" in status_missing["missing_env_vars"]
-    assert "GEMINI_API_KEY" not in status_missing["required_env_vars"]
     assert "Live disabled" in status_missing["message"]
 
     secret_a = "AIzaSySENTINEL_NEVER_SHOW_123456"
@@ -95,8 +97,8 @@ def test_get_registry_agents_reads_config_and_load_overrides() -> None:
     assert by_id["alpha"]["current_load"] == 2
     assert "audit" in by_id["alpha"]["strengths"]
     assert by_id["alpha"]["model_alias"] == "alpha_default"
-    assert by_id["alpha"]["provider"] == "groq"
-    assert by_id["alpha"]["model_id"] == "openai/gpt-oss-120b"
+    assert by_id["alpha"]["provider"] == "gemini"
+    assert by_id["alpha"]["model_id"] == "gemini-3.1-flash-lite"
 
     assert by_id["beta"]["complexity_level"] == 3
     assert by_id["beta"]["current_load"] == 1

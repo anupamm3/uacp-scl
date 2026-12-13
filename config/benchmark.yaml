@@ -18,9 +18,15 @@ models:
 # Reference pay-as-you-go pricing (USD per 1M tokens) used strictly to estimate
 # equivalent compute cost across architectures; all actual benchmark runs use free-tier APIs.
 reference_pricing_per_1m_usd:
+  "gemini-3.1-flash-lite":
+    input: 0.25
+    output: 1.50
   "gemini-3.8-flash":
     input: 0.75
     output: 3.75
+  "qwen/qwen3.8-27b":
+    input: 0.80
+    output: 4.00
   "openai/gpt-oss-120b":
     input: 0.33
     output: 0.71
